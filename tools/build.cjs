@@ -10,10 +10,11 @@ const APP_VERSION = 30;
 
 const read = f => fs.readFileSync(f, 'utf8');
 const sections = fs.readdirSync(path.join(src, 'src')).filter(f => /^\d\d-[\w-]+\.js$/.test(f)).sort();
-const fonts = fs.readdirSync(path.join(root, 'fonts')).filter(f => f.endsWith('.woff2')).sort();
+const fontFiles = fs.readdirSync(path.join(root, 'fonts')).filter(f => f.endsWith('.woff2')).sort();
 // Font profile: the private package ships Khamenei.ir; the public repository ships only the OFL font Vazirmatn.
-const KHAMENEI = ['khamenei-ir-regular.woff2', 'khamenei-ir-bold.woff2', 'khamenei-ir-black.woff2'].every(f => fonts.includes(f));
-if (!KHAMENEI && !fonts.includes('Vazirmatn.woff2')) throw new Error('no app font in fonts/');
+const KHAMENEI = ['khamenei-ir-regular.woff2', 'khamenei-ir-bold.woff2', 'khamenei-ir-black.woff2'].every(f => fontFiles.includes(f));
+if (!KHAMENEI && !fontFiles.includes('Vazirmatn.woff2')) throw new Error('no app font in fonts/');
+const fonts = fontFiles.filter(f => (KHAMENEI ? f.startsWith('khamenei-ir-') : f === 'Vazirmatn.woff2'));
 const js = '(function () {\n' + sections.map(f => `// ── ${f} ──\n` + read(path.join(src, 'src', f))).join('\n') + '})();\n';
 if (/<\/script/i.test(js)) throw new Error('JS contains </script');
 const styles = ['shared-ui.css', 'app.css'];
