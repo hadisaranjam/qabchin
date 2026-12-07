@@ -4,13 +4,15 @@
 // اجرا:  node tools/devices.cjs <پوشهٔ کار موقتی که e2e در آن فایل آزمون ساخته> [URL]
 process.env.LC_ALL = process.env.LC_ALL || 'C.UTF-8';
 const { chromium, devices } = require('playwright');
+// PW_CHROMIUM: a browser already on this machine, when the installed Playwright expects another build.
+const LAUNCH = process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {};
 const fs = require('fs'), path = require('path');
 const S = path.resolve(process.argv[2]), URL = process.argv[3] || 'http://127.0.0.1:8123/index.html';
 const F = path.join(S, 'e2e', 'fx'), OUT = path.join(S, 'devices'); fs.mkdirSync(OUT, { recursive: true });
 const PROFILES = [['iPhone 13', false], ['iPhone 13', true], ['iPhone SE', false], ['Pixel 7', false], ['Pixel 7', true], ['Galaxy Tab S4', false]];
 const results = [];
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(LAUNCH);
   for (const [name, landscape] of PROFILES) {
     const d = devices[name + (landscape ? ' landscape' : '')], label = name + (landscape ? ' افقی' : '');
     const ctx = await browser.newContext({ ...d, acceptDownloads: true }); const p = await ctx.newPage(); const errs = [];
@@ -21,6 +23,9 @@ const results = [];
     const check = (ok, what) => { if (!ok) fail.push(what); };
     try {
       await p.goto(URL); await p.waitForTimeout(600);
+      await p.fill('#welcomeName', 'آزمون'); await p.tap('#welcomeLocal'); await p.waitForTimeout(500);
+      if (await p.evaluate(() => document.querySelector('#libraryDialog').open)) { await p.tap('#libNewBtn'); await p.waitForTimeout(400); await p.tap('[data-purpose="comic"]'); await p.waitForTimeout(100); await p.tap('#newBookCreate'); await p.waitForTimeout(500); }
+      await p.evaluate(() => document.querySelector('#tourDialog')?.open && document.querySelector('#tourSkip').click()); check(!(await p.evaluate(() => !!document.querySelector('dialog[open]'))), 'ورود و ساخت کتاب');
       await p.tap('[data-quick="grid"]'); await p.waitForTimeout(200); check((await shells()).length === 4, 'چیدمان سریع');
       await p.tap('[data-editor-tab="image"]'); await p.setInputFiles('#batchImageInput', [1, 2, 3, 4].map(i => path.join(F, `p${i}.jpg`)));
       await p.waitForFunction(() => document.querySelectorAll('.frame-shell img').length === 4, null, { timeout: 20000 }).catch(() => check(false, 'ورود ۴ عکس'));
@@ -39,7 +44,7 @@ const results = [];
       r.pageShare = m.pageShare + '٪ صفحهٔ نمایش'; await p.screenshot({ path: path.join(OUT, `${name.replace(/\s/g, '-')}${landscape ? '-land' : ''}.png`) });
       await p.evaluate(() => scrollTo(0, 700)); await p.waitForTimeout(120); const st2 = await p.evaluate(() => Math.round(document.querySelector('.stage').getBoundingClientRect().top)); check(st2 >= 0 && st2 < 70, 'بوم بالا ثابت می‌ماند');
       await p.evaluate(() => scrollTo(0, 0)); await p.tap('#exportBtn');
-      const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.tap('#downloadPngBtn')]); const f = path.join(OUT, 'x.png'); await dl.saveAs(f); const b = fs.readFileSync(f); check(b.readUInt32BE(16) === 1949, 'خروجی PNG');
+      const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.tap('#downloadPngBtn')]); const f = path.join(OUT, 'x.png'); await dl.saveAs(f); const b = fs.readFileSync(f); check(b.readUInt32BE(16) === 1949, 'خروجی PNG ' + b.readUInt32BE(16) + '×' + b.readUInt32BE(20) + ' ' + dl.suggestedFilename());
     } catch (e) { fail.push('خطا: ' + e.message.split('\n')[0]); }
     if (errs.length) fail.push('خطای JS: ' + errs.join(' | '));
     r.ok = !fail.length; r.fail = fail; results.push(r); console.log(r.ok ? 'PASS' : 'FAIL', label, JSON.stringify(r));

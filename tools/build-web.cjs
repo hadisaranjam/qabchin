@@ -14,9 +14,9 @@ html = html.replace('</head>', `<link rel="manifest" href="./manifest.webmanifes
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="قاب‌چین">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' ${inlineHashes}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.github.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
-  <link rel="stylesheet" href="./workspace.css">
-</head>`).replace('</body>', '<script type="module" src="./workspace.mjs"></script>\n</body>');
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' ${inlineHashes}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.github.com https://api.dropboxapi.com https://content.dropboxapi.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+</head>`).replace('<script src="./app.js"></script>', '<script src="./app.js"></script>\n<script type="module" src="./web.mjs"></script>');
+if (!html.includes('./web.mjs')) throw new Error('web module not injected');
 fs.writeFileSync(path.join(target, 'index.html'), html);
 fs.writeFileSync(path.join(target, '.nojekyll'), '');
 const entries = fs.readdirSync(target, { recursive: true }).filter(f => fs.statSync(path.join(target, f)).isFile() && f !== 'sw.js').sort();

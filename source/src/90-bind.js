@@ -55,7 +55,7 @@ function renderMyLayouts() {
     const card = document.createElement("div"),
       use = document.createElement("button"),
       del = document.createElement("button"),
-      label = `قالب ${fa(i + 1)} · ${fa(item.shapes.length)} قاب`;
+      label = `قالب ${fa(i + 1)}، ${fa(item.shapes.length)} قاب`;
     card.className = "my-layout";
     use.type = del.type = "button";
     use.className = "preset-card";
@@ -77,6 +77,7 @@ function renderMyLayouts() {
   });
 }
 function bind() {
+  document.addEventListener("input", e => e.target.matches?.('input[type="range"]') && syncRange(e.target), true);
   $("#handleSizeRange").addEventListener("input", e => {
     state.handleSize = Number(e.target.value);
     $("#handleSizeValue").textContent = fa(state.handleSize);
@@ -106,6 +107,40 @@ function bind() {
     );
   });
   $("#addGapPanelBtn").addEventListener("click", addPanelInGap);
+  $("#addFloatBtn").addEventListener("click", addFloatPanel);
+  $("#floatToggle").addEventListener("change", e => {
+    setFloat(e.target.checked);
+    e.target.checked = isFloat(panel());
+  });
+  tracked($("#floatBorder"), e => setFloatStyle("floatBorder", Number(e.target.value)));
+  $("#frameUnnumbered").addEventListener("change", e => {
+    const pn = panel();
+    if (!pn || !isFloat(pn)) return;
+    remember();
+    if (e.target.checked) pn.unnumbered = true;
+    else delete pn.unnumbered;
+    renderAll();
+  });
+  tracked($("#floatShadow"), e => setFloatStyle("floatShadow", Number(e.target.value)));
+  tracked($("#floatBorderColor"), e => setFloatStyle("floatBorderColor", e.target.value));
+  $("#floatBorderReset").addEventListener("click", () => {
+    if (!panel()) return;
+    remember();
+    setFloatStyle("floatBorder", null);
+    setFloatStyle("floatBorderColor", null);
+  });
+  $$("[data-float-preset]").forEach(b =>
+    b.addEventListener("click", () => {
+      const pn = panel();
+      if (!pn || !isFloat(pn)) return;
+      remember();
+      const v = b.dataset.floatPreset;
+      if (v === "shadow" || v === "none") pn.floatBorder = 0;
+      else if (pn.floatBorder === 0) delete pn.floatBorder;
+      pn.floatShadow = v === "border" || v === "none" ? 0 : v === "shadow" ? 22 : 35;
+      renderAll();
+    })
+  );
   $("#expandPrompt").addEventListener("click", e => {
     const btn = e.target.closest("[data-expand]");
     if (!btn) return;
@@ -191,6 +226,7 @@ function bind() {
     state.selectedPanelId = id;
     const action = btn.dataset.action;
     if (action === "lock") togglePanelLock(id);
+    else if (action === "float") setFloat(!isFloat(panel()), id);
     else if (action === "delete") deletePanel();
     else if (action === "random") randomizePanel();
     else if (action === "fit") fitPanelToNeighbors(id);
@@ -273,6 +309,7 @@ function bind() {
     const pn = panel();
     if (!pn?.image) return;
     remember();
+    delete pn.image.place;
     pn.image.fit = e.target.value;
     pn.image.panMode = e.target.value === "smart" ? "auto" : "manual";
     if (["smart", "cover"].includes(e.target.value)) pn.image.zoom = Math.max(100, pn.image.zoom);
@@ -281,6 +318,7 @@ function bind() {
   tracked(els.zoomRange, e => {
     const pn = panel();
     if (!pn?.image) return;
+    delete pn.image.place;
     pn.image.zoom = Number(e.target.value);
     renderPage();
     renderControls();
@@ -290,6 +328,7 @@ function bind() {
     tracked(input, () => {
       const im = panel()?.image;
       if (!im) return;
+      delete im.place;
       im.panMode = "manual";
       im[input.dataset.imagePan] = Number(input.value);
       renderPage();
@@ -300,6 +339,7 @@ function bind() {
     const im = panel()?.image;
     if (!im) return;
     remember();
+    delete im.place;
     im.fit = "smart";
     im.zoom = 100;
     im.panMode = "auto";
@@ -445,7 +485,7 @@ function bind() {
   els.undoBtn.addEventListener("click", undo);
   els.redoBtn.addEventListener("click", redo);
   $("#saveProjectBtn").addEventListener("click", saveProject);
-  $("#newProjectBtn").addEventListener("click", newProject);
+  $("#newProjectBtn").addEventListener("click", () => (Lib.ok && state.profile ? openNewBookDialog() : newProject()));
   $("#guideBtn").addEventListener("click", openShortcuts);
   $("#loadProjectBtn").addEventListener("click", () => els.projectInput.click());
   els.projectInput.addEventListener("change", e => e.target.files[0] && openProject(e.target.files[0]));
@@ -455,7 +495,7 @@ function bind() {
     renderPreflight();
     if (!els.exportDialog.open) els.exportDialog.showModal();
   };
-  for (const id of ["exportBtn", "exportStepBtn", "exportFromTabBtn"]) $("#" + id).addEventListener("click", openExport);
+  for (const id of ["exportBtn", "exportStepBtn"]) $("#" + id).addEventListener("click", openExport);
   $("#toImagesBtn").addEventListener("click", () => setEditorTab("image"));
   $("#emptyMoreBtn").addEventListener("click", () => setEditorTab("layout"));
   $$("[data-quick]").forEach(b =>
@@ -573,7 +613,12 @@ function bind() {
       scheduleAutosave();
     })
   );
-  $("#exportScope").addEventListener("change", renderPreflight);
+  $("#exportScope").addEventListener("change", () => {
+    syncExportFields();
+    renderPreflight();
+  });
+  ["#exportSize", "#exportFolio"].forEach(id => $(id).addEventListener("change", syncExportFields));
+  ["#exportFrom", "#exportTo"].forEach(id => $(id).addEventListener("change", renderPreflight));
   $("#exportEmpty").addEventListener("change", e => {
     state.exportEmpty = e.target.value;
     try {
@@ -594,7 +639,7 @@ function bind() {
   $("#downloadPngBtn").addEventListener("click", downloadPng);
   $("#printBookBtn").addEventListener("click", printBook);
   $(".canvas-scroller").addEventListener("pointerdown", e => {
-    if (e.target.closest(".frame-shell, .handle, .frame-toolbar") || state.preview) return;
+    if (e.target.closest(".frame-shell, .handle, .frame-toolbar, .canvas-editor") || state.preview) return;
     if (state.selectedPanelId) {
       state.selectedPanelId = null;
       renderAll();
@@ -730,6 +775,7 @@ function bind() {
     if (e.dataTransfer?.types?.includes("Files")) e.preventDefault();
   });
   window.addEventListener("beforeunload", e => {
+    rescueWrite();
     if (needsUnloadWarning()) {
       e.preventDefault();
       e.returnValue = "";
@@ -763,7 +809,7 @@ function registerWebMcp() {
   reg({
     name: "create_comic_frame_layout",
     title: "ساخت قاب‌بندی کمیک",
-    description: "برای صفحهٔ فعال بین ۱ تا ۶ قابِ کاملاً پوشاننده می‌سازد.",
+    description: "برای صفحهٔ فعال بین ۱ تا ۶۰ قابِ کاملاً پوشاننده می‌سازد.",
     inputSchema: {
       type: "object",
       properties: {
@@ -793,8 +839,8 @@ function registerWebMcp() {
     },
     annotations: { readOnlyHint: false, untrustedContentHint: false },
     async execute(input) {
-      if (!input || !Number.isInteger(input.count) || input.count < 1 || input.count > 6)
-        throw new Error("تعداد قاب باید بین ۱ تا ۶ باشد.");
+      if (!input || !Number.isInteger(input.count) || input.count < 1 || input.count > 60)
+        throw new Error("تعداد قاب باید بین ۱ تا ۶۰ باشد.");
       if (!TEMPLATE_KEYS.includes(input.template)) throw new Error("نام قالب شناخته‌شده نیست.");
       if (!(await applyTemplate(input.template, input.count)))
         throw new Error("قالب اعمال نشد؛ قاب‌های قفل‌شده را باز کنید یا تأیید را بپذیرید.");

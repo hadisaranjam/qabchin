@@ -21,7 +21,21 @@ const ICONS = {
   splitV: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>'),
   splitH: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/>'),
   merge: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v4M12 16v4M8 12h8m-3-3 3 3-3 3M11 9l-3 3 3 3"/>'),
-  image: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')
+  image: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>'),
+  text: svgIcon('<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'),
+  front: svgIcon('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/><path d="M14 11v6M11 14h6"/>'),
+  back: svgIcon('<rect x="4" y="4" width="12" height="12" rx="2"/><path d="M20 8v10a2 2 0 0 1-2 2H8"/>'),
+  eye: svgIcon('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  eyeOff: svgIcon('<path d="M3 3l18 18M10.6 5.1A9.7 9.7 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/>'),
+  float: svgIcon('<rect x="3" y="9" width="12" height="12" rx="1.5"/><rect x="9" y="3" width="12" height="12" rx="1.5" fill="currentColor" fill-opacity=".18"/>'),
+  balloon: svgIcon('<path d="M12 4c5 0 9 3 9 6.8s-4 6.7-9 6.7c-.9 0-1.8-.1-2.6-.3L5 20l1.2-4.2C4.2 14.6 3 12.8 3 10.8 3 7 7 4 12 4z"/>'),
+  note: svgIcon('<path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5"/>'),
+  prev: svgIcon('<path d="m9 6 6 6-6 6"/>'),
+  next: svgIcon('<path d="m15 6-6 6 6 6"/>'),
+  layers: svgIcon('<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>'),
+  plus: svgIcon('<path d="M12 5v14M5 12h14"/>'),
+  cloud: svgIcon('<path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 10 4 4 0 0 1 18 18z"/>'),
+  book: svgIcon('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21a2 2 0 0 1 2-2h13"/>')
 };
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const clone = v => JSON.parse(JSON.stringify(v));
@@ -108,10 +122,15 @@ const PAGE_PRESETS = {
   webtoon: {
     width: 1080,
     height: 1920,
-    title: "دیجیتال عمودی",
-    info: "نسبت ۹:۱۶ برای نمایشگر و انتشار دیجیتال؛ این گزینه چاپ‌محور نیست."
-  }
+    title: "استوری و ریلز ۹:۱۶",
+    info: "۱۰۸۰ × ۱۹۲۰ پیکسل برای استوری، ریلز و نمایشگر عمودی؛ چاپ‌محور نیست.",
+    screen: true
+  },
+  post45: { width: 1080, height: 1350, title: "پست عمودی ۴:۵", info: "۱۰۸۰ × ۱۳۵۰ پیکسل؛ بیشترین سطح در فید اینستاگرام و مناسب کاروسل.", screen: true },
+  post11: { width: 1080, height: 1080, title: "پست مربع ۱:۱", info: "۱۰۸۰ × ۱۰۸۰ پیکسل؛ پست و کاروسل مربع.", screen: true },
+  wide169: { width: 1920, height: 1080, title: "افقی ۱۶:۹", info: "۱۹۲۰ × ۱۰۸۰ پیکسل؛ ویدیو، اسلاید و نمایشگر افقی.", screen: true }
 };
+const isScreenPreset = key => !!PAGE_PRESETS[key]?.screen;
 const SHAPE_LABELS = { rect: "مستطیل آزاد", diagonal: "چهارضلعی مورب", cut: "گوشه‌بریده" };
 // Free-frame sizes in page percent. "square" is square on paper, so its height depends on the page ratio.
 function sizePreset(size, p) {
@@ -142,9 +161,10 @@ function withSeed(seed, fn) {
     rand = old;
   }
 }
-const MAX_PANELS = 6,
-  APP_VERSION = 27,
-  FORMAT_VERSION = 10,
+// v27: no design cap on frames; MAX_PANELS is only a safety guard against runaway geometry.
+const MAX_PANELS = 60,
+  APP_VERSION = 30,
+  FORMAT_VERSION = 13,
   MAX_HISTORY = 60;
 const pageBase = pr => (pr.width > pr.height ? 650 : pr.width === pr.height ? 570 : 548);
 const GUTTER_STYLES = [
@@ -197,9 +217,13 @@ function normalizeLook(value) {
     contrast: clamp(Number(v.contrast) || 100, 60, 160),
     saturation: clamp(v.saturation === 0 ? 0 : Number(v.saturation) || 100, 0, 160),
     hue: clamp(Number(v.hue) || 0, -30, 30),
-    mono: clamp(Number(v.mono) || 0, 0, 100)
+    mono: clamp(Number(v.mono) || 0, 0, 100),
+    // v27: drawing style on top of colour — ink (comic lines), halftone dots, paint, or soften (the reverse)
+    fx: FX_KINDS.includes(v.fx) ? v.fx : "none",
+    fxAmount: clamp(Number(v.fxAmount) || 0, 0, 100)
   };
 }
+const FX_KINDS = ["none", "ink", "halftone", "paint", "soft"];
 function lookFilter(v) {
   const x = normalizeLook(v);
   return `brightness(${x.brightness}%) contrast(${x.contrast}%) saturate(${x.saturation}%) hue-rotate(${x.hue}deg) grayscale(${x.mono}%)`;
@@ -245,7 +269,8 @@ function newPanel(x, y, w, h, shape = "rect", image = null) {
     image,
     locked: false,
     fitBasePoly: null,
-    layer: 0
+    layer: 0,
+    float: false
   };
 }
 const state = {
@@ -281,6 +306,7 @@ const els = {
   handlesLayer: $("#handlesLayer"),
   framesLayer: $("#framesLayer"),
   gutterLayer: $("#gutterLayer"),
+  floatLayer: $("#floatLayer"),
   emptyState: $("#emptyState"),
   pageList: $("#pageList"),
   activePageTitle: $("#activePageTitle"),
@@ -345,6 +371,8 @@ function pushHistory(snap) {
   scheduleAutosave();
 }
 function remember() {
+  // a slider still being held keeps its own undo step, and it must come first
+  if (pendingCommits.size) flushPending();
   pushHistory(snapshot());
 }
 // One undo step per edit gesture: the snapshot is taken before the first change and committed when the control is released.

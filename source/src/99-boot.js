@@ -1,10 +1,15 @@
 // راه‌اندازی
 bind();
+bindLayers();
+bindShell();
+bindGitHub();
+bindView();
+bindClipboard();
+bindTexts();
+bindBook();
 renderAll();
 registerWebMcp();
-let workspaceExists = false;
-try { workspaceExists = !!localStorage.getItem("qabchin-workspace-current"); } catch {}
-window.QabchinEditor.ready = workspaceExists ? Promise.resolve() : restoreOffer();
+startLibrary();
 // Theme: follows the system until the user picks one; the choice is remembered.
 (() => {
   const root = document.documentElement,

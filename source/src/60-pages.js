@@ -10,6 +10,7 @@ function addPage() {
   n.gutterColor = cur.gutterColor;
   n.gutterAccent = cur.gutterAccent;
   n.gutterDetail = cur.gutterDetail;
+  n.pageBorder = cur.pageBorder || 0;
   n.look = clone(cur.look || defaultLook());
   state.pages.push(n);
   state.activePageId = n.id;

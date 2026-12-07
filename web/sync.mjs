@@ -1,6 +1,7 @@
 // All requests are pinned to GitHub. Credentials never enter project documents or URLs.
 export const DEFAULT_REPO = 'hadisaranjam/qabchin-private-data';
 export const MAX_ASSET_BYTES = 30 * 1024 * 1024;
+const EXT = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg' };
 export class SyncError extends Error {
   constructor(message, code = 'network') { super(message); this.code = code; }
 }
@@ -13,13 +14,23 @@ export function fromBase64(s) { return Uint8Array.from(atob(s.replace(/\s/g, '')
 export function encodeJSON(v) { return bytesToBase64(new TextEncoder().encode(JSON.stringify(v))); }
 export function decodeJSON(v) { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fromBase64(v))); }
 export function validId(id) { return typeof id === 'string' && /^[a-zA-Z0-9-]{8,80}$/.test(id); }
+// Every picture a page refers to: frame images, image layers and the page background.
+export function imageRefs(page) {
+  const out = [];
+  for (const panel of Array.isArray(page?.panels) ? page.panels : []) if (panel?.image) out.push(panel.image);
+  for (const layer of Array.isArray(page?.layers) ? page.layers : []) if (layer?.image) out.push(layer.image);
+  if (page?.background && typeof page.background === 'object') out.push(page.background);
+  return out;
+}
+export const MAX_PAGES = 300, MAX_PANELS = 60, MAX_LAYERS = 400;
 export function validateProject(doc) {
-  if (!doc || doc.app !== 'comic-page-studio' || !Array.isArray(doc.pages) || !doc.pages.length || doc.pages.length > 300)
+  if (!doc || doc.app !== 'comic-page-studio' || !Array.isArray(doc.pages) || !doc.pages.length || doc.pages.length > MAX_PAGES)
     throw new SyncError('فایل پروژه معتبر نیست.', 'invalid');
   if (!doc.assets || typeof doc.assets !== 'object' || Array.isArray(doc.assets)) throw new SyncError('تصویرهای پروژه معتبر نیست.', 'invalid');
   for (const page of doc.pages) {
-    if (!page || !Array.isArray(page.panels) || page.panels.length > 6) throw new SyncError('صفحه‌های پروژه معتبر نیست.', 'invalid');
-    for (const panel of page.panels) if (panel?.image && (!Object.hasOwn(doc.assets, panel.image.assetId) || typeof doc.assets[panel.image.assetId] !== 'string'))
+    if (!page || !Array.isArray(page.panels) || page.panels.length > MAX_PANELS || (page.layers !== undefined && (!Array.isArray(page.layers) || page.layers.length > MAX_LAYERS)))
+      throw new SyncError('صفحه‌های پروژه معتبر نیست.', 'invalid');
+    for (const image of imageRefs(page)) if (!Object.hasOwn(doc.assets, image.assetId) || typeof doc.assets[image.assetId] !== 'string')
       throw new SyncError('یکی از تصویرهای پروژه موجود نیست؛ پروژه جایگزین نشد.', 'invalid');
   }
   return doc;
@@ -32,7 +43,7 @@ export function syncDecision(local, remoteSha) {
   return dirty ? 'push' : 'same';
 }
 export class GitHubSync {
-  constructor({ token, repo = DEFAULT_REPO, fetcher = globalThis.fetch, progress = () => {} }) {
+  constructor({ token, repo = DEFAULT_REPO, fetcher = (...args) => globalThis.fetch(...args), progress = () => {} }) {
     if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(repo)) throw new SyncError('نام مخزن معتبر نیست.', 'invalid');
     if (typeof token !== 'string' || !token.trim()) throw new SyncError('کلید اتصال را وارد کنید.', 'auth');
     this.repo = repo; this.token = token.trim(); this.fetcher = fetcher; this.progress = progress;
@@ -100,13 +111,13 @@ export class GitHubSync {
     const doc = structuredClone(record.doc), refs = Object.create(null), images = Object.entries(doc.assets);
     for (let i = 0; i < images.length; i++) {
       const [id, dataUrl] = images[i];
-      const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/.exec(dataUrl);
+      const match = /^data:(image\/(?:png|jpeg|webp|gif|svg\+xml));base64,([A-Za-z0-9+/=\s]+)$/.exec(dataUrl);
       if (!match) throw new SyncError('فرمت یکی از تصاویر برای سینک معتبر نیست.', 'invalid');
       let bytes;
       try { bytes = fromBase64(match[2]); } catch { throw new SyncError('دادهٔ تصویر آسیب‌دیده است.', 'invalid'); }
       if (bytes.length > MAX_ASSET_BYTES) throw new SyncError('هر تصویر برای سینک باید کمتر از ۳۰ مگابایت باشد؛ فایل محلی محفوظ است.', 'size');
       const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x => x.toString(16).padStart(2, '0')).join('');
-      const path = `assets/${hash}.${match[1].split('/')[1]}`;
+      const path = `assets/${hash}.${EXT[match[1]]}`;
       refs[id] = { path, mime: match[1], bytes: bytes.length };
       this.progress(`تصویر ${i + 1} از ${images.length}`);
       if (this.uploaded.has(path)) continue;
@@ -131,13 +142,21 @@ export class GitHubSync {
     } });
     return { ...envelope, sha: result.content.sha };
   }
+  async remove(id, sha) {
+    await this.verify();
+    if (!validId(id)) throw new SyncError('شناسهٔ پروژه معتبر نیست.', 'invalid');
+    if (!sha) return false;
+    // Git history keeps every earlier version, so a removed book can still be recovered from the repository.
+    await this.request(`/contents/projects/${id}.json`, { method: 'DELETE', body: { message: 'Remove comic project', sha, branch: this.branch } });
+    return true;
+  }
   async pull(meta) {
     await this.verify();
     const doc = structuredClone(meta.doc), assets = Object.create(null), entries = Object.entries(doc.assets || {});
     if (entries.length > 1800) throw new SyncError('تعداد تصویرها معتبر نیست.', 'invalid');
     for (let i = 0; i < entries.length; i++) {
       const [id, ref] = entries[i];
-      if (!ref || !/^assets\/[a-f0-9]{64}\.(png|jpeg|webp|gif)$/.test(ref.path) || !/^image\/(png|jpeg|webp|gif)$/.test(ref.mime))
+      if (!ref || !/^assets\/[a-f0-9]{64}\.(png|jpeg|webp|gif|svg)$/.test(ref.path) || !Object.hasOwn(EXT, ref.mime) || !ref.path.endsWith('.' + EXT[ref.mime]))
         throw new SyncError('نشانی تصویر در پروژه معتبر نیست.', 'invalid');
       this.progress(`دریافت تصویر ${i + 1} از ${entries.length}`);
       const bytes = await this.request(this.path(ref.path), { raw: true });

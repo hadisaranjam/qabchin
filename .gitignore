@@ -11,3 +11,7 @@ docs/FUNCTION_INDEX.md
 docs/VALIDATION_RESULTS.json
 docs/VALIDATION_FA.md
 SOURCE_PROVENANCE.json
+
+# Khamenei.ir is not redistributed here; the public build uses Vazirmatn (OFL).
+fonts/khamenei-ir-*
+.work/

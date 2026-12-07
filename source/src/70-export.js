@@ -68,37 +68,74 @@ function lookedImage(im, look) {
   ctx.putImageData(data, 0, 0);
   return c;
 }
-async function drawPage(p, outW = null) {
+// Effects are computed at the size the picture is actually printed (never above its own pixels).
+function fxSource(im, look, pl) {
+  const nw = im.naturalWidth || im.width,
+    nh = im.naturalHeight || im.height,
+    s = Math.min(1, Math.max(pl.drawW / nw, pl.drawH / nh)),
+    c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(nw * s));
+  c.height = Math.max(1, Math.round(nh * s));
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(im, 0, 0, c.width, c.height);
+  const out = lookedImage(c, look);
+  if (out !== c) c.width = c.height = 0;
+  return applyFx(out, look);
+}
+async function drawPage(p, outW = null, { numbers = false } = {}) {
   const pr = PAGE_PRESETS[p.preset] || PAGE_PRESETS.a4,
     w = outW || pr.width,
     h = Math.round((w * pr.height) / pr.width),
     c = document.createElement("canvas");
   c.width = w;
   c.height = h;
-  const ctx = c.getContext("2d");
+  let ctx = c.getContext("2d");
+  syncFrameRefs(p);
   ctx.fillStyle = p.paper;
   ctx.fillRect(0, 0, w, h);
-  for (const pn of drawOrder(p)) {
+  await loadPageFonts(p);
+  if (p.background?.dataUrl) {
+    const im = await loadImage(p.background.dataUrl),
+      r = backgroundRect(p.background, w, h);
+    ctx.save();
+    ctx.globalAlpha = (p.background.opacity ?? 100) / 100;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(im, r.x, r.y, r.w, r.h);
+    ctx.restore();
+  }
+  const k = w / pageBase(pr),
+    order = drawOrder(p),
+    tracePath = (pn, poly) => {
+      const x = (pn.x / 100) * w,
+        y = (pn.y / 100) * h,
+        pw = (pn.w / 100) * w,
+        ph = (pn.h / 100) * h;
+      ctx.beginPath();
+      poly.forEach(([px, py], i) => (i ? ctx.lineTo(x + px * pw, y + py * ph) : ctx.moveTo(x + px * pw, y + py * ph)));
+      ctx.closePath();
+    };
+  const drawContent = async pn => {
     const x = (pn.x / 100) * w,
       y = (pn.y / 100) * h,
       pw = (pn.w / 100) * w,
       ph = (pn.h / 100) * h,
       poly = shapePolygon(pn);
     ctx.save();
-    ctx.beginPath();
-    poly.forEach(([px, py], i) =>
-      i ? ctx.lineTo(x + px * pw, y + py * ph) : ctx.moveTo(x + px * pw, y + py * ph)
-    );
-    ctx.closePath();
+    tracePath(pn, poly);
     ctx.clip();
-    // Under a photo the frame shows the paper colour (transparent PNG/WebP), exactly like the preview.
-    ctx.fillStyle = pn.image || state.exportEmpty !== "dark" ? p.paper : "#121820";
-    ctx.fillRect(x, y, pw, ph);
+    // Under a photo a layout frame shows the paper colour (transparent PNG/WebP), exactly like the preview.
+    // A floating frame with a picture stays see-through, so a transparent balloon or cut-out keeps its shape.
+    const fill = frameFill(pn);
+    if (fill || !(pn.image && isFloat(pn))) {
+      ctx.fillStyle = fill || (pn.image || state.exportEmpty !== "dark" ? p.paper : "#121820");
+      ctx.fillRect(x, y, pw, ph);
+    }
     if (pn.image) {
       const im = await loadImage(pn.image.dataUrl),
         pl = mediaPlacement(pn.image, pw, ph),
         look = effectiveLook(p, pn),
-        source = canvasFilterWorks(ctx) ? im : lookedImage(im, look);
+        source = hasFx(look) ? fxSource(im, look, pl) : canvasFilterWorks(ctx) ? im : lookedImage(im, look);
       ctx.save();
       if (source === im) ctx.filter = lookFilter(look);
       ctx.translate(x + pl.x + pl.drawW / 2, y + pl.y + pl.drawH / 2);
@@ -109,8 +146,76 @@ async function drawPage(p, outW = null) {
       if (source !== im) source.width = source.height = 0;
     }
     ctx.restore();
-  }
-  paintGutters(ctx, gutterPrims(p, w, h, w / pageBase(pr)));
+  };
+  // A floating frame: its shadow, picture and own border, at its own opacity (drawn apart, then blended once).
+  const drawFloat = async pn => {
+    const fs = floatStyle(p, pn),
+      poly = shapePolygon(pn),
+      alpha = frameOpacity(pn) / 100,
+      main = ctx;
+    let tmp = null;
+    if (alpha < 1) {
+      tmp = document.createElement("canvas");
+      tmp.width = w;
+      tmp.height = h;
+      ctx = tmp.getContext("2d");
+    }
+    if (fs.shadow > 0) {
+      const v = floatShadowParts(fs.shadow, k);
+      ctx.save();
+      ctx.shadowColor = `rgba(0,0,0,${v.alpha})`;
+      ctx.shadowBlur = v.blur;
+      ctx.shadowOffsetY = v.y;
+      tracePath(pn, poly);
+      ctx.fillStyle = fs.border > 0 ? fs.color : p.paper;
+      ctx.fill();
+      if (fs.border > 0) {
+        ctx.lineWidth = fs.border * k;
+        ctx.lineJoin = "miter";
+        ctx.miterLimit = 6;
+        ctx.strokeStyle = fs.color;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    await drawContent(pn);
+    if (fs.border > 0) {
+      ctx.save();
+      tracePath(pn, poly);
+      ctx.lineWidth = fs.border * k;
+      ctx.lineJoin = "miter";
+      ctx.miterLimit = 6;
+      ctx.strokeStyle = fs.color;
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (tmp) {
+      ctx = main;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(tmp, 0, 0);
+      ctx.restore();
+      tmp.width = tmp.height = 0;
+    }
+  };
+  // One stack for floating frames, balloons and text: page.layers, bottom to top. `below` entries go under the layout.
+  const byId = new Map(p.panels.map(q => [q.id, q]));
+  const drawStack = async below => {
+    for (const l of p.layers || []) {
+      if (!!l.below !== below) continue;
+      if (isFrameRef(l)) {
+        const pn = byId.get(l.id);
+        if (pn && isFloat(pn) && !pn.hidden) await drawFloat(pn);
+      } else if (l.hidden) continue;
+      else if (l.kind === "image") drawImageLayerOn(ctx, l, await loadImage(l.image.dataUrl), w, h);
+      else drawVectorLayer(ctx, l, w, h);
+    }
+  };
+  await drawStack(true);
+  for (const pn of order) if (!isFloat(pn)) await drawContent(pn);
+  paintGutters(ctx, gutterPrims(p, w, h, k));
+  await drawStack(false);
+  if (numbers && p.panels.length) drawFrameNumbers(ctx, p, w, h);
   return c;
 }
 const CRC_TABLE = (() => {
@@ -147,10 +252,10 @@ function pngWithDpi(bytes, dpi) {
   out.set(bytes.subarray(33), 54);
   return out;
 }
-async function canvasBlob(c, p, web = false) {
+async function canvasBlob(c, p, web = false, dpiOverride = 0) {
   const raw = await new Promise(r => c.toBlob(r, "image/png", 1));
   if (!raw) return null;
-  const dpi = web || p?.preset === "webtoon" ? 96 : 300;
+  const dpi = dpiOverride || (web || isScreenPreset(p?.preset) ? 96 : 300);
   return new Blob([pngWithDpi(new Uint8Array(await raw.arrayBuffer()), dpi)], { type: "image/png" });
 }
 function downloadBlob(blob, name) {
@@ -164,7 +269,13 @@ function downloadBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 function pagesForExport() {
-  return $("#exportScope").value === "book" ? state.pages : [page()];
+  const v = $("#exportScope").value;
+  if (v === "book") return state.pages;
+  if (v === "range") {
+    const [a, b] = exportRange();
+    return state.pages.slice(a - 1, b);
+  }
+  return [page()];
 }
 function zipPngs(files) {
   const parts = [],
@@ -271,22 +382,26 @@ function pdfFromImages(items) {
   const kids = items.map((_, i) => `${3 + i * 3} 0 R`).join(" ");
   obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
   obj(2, `<< /Type /Pages /Kids [${kids}] /Count ${items.length} >>`);
-  items.forEach(({ width, height, jpeg, page: p, full }, i) => {
+  items.forEach(({ width, height, jpeg, flate, page: p, full, trim, bleed }, i) => {
     const id = 3 + i * 3,
-      // a reduced (web-size) image still fills the real page size
-      scale = (p.preset === "webtoon" ? 72 / 96 : 72 / 300) * (full ? full / width : 1),
-      w = +(width * scale).toFixed(3),
-      h = +(height * scale).toFixed(3),
+      // a reduced (web-size) or doubled (600 dpi) image still fills the real page size; with bleed the trim
+      // (not the whole sheet) is what has the real page size
+      scale = (isScreenPreset(p.preset) ? 72 / 96 : 72 / 300) * (full ? full / (trim ? trim.w : width) : 1),
+      f = v => +(v * scale).toFixed(3),
+      w = f(width),
+      h = f(height),
+      box = r => `[${f(r.x)} ${f(height - r.y - r.h)} ${f(r.x + r.w)} ${f(height - r.y)}]`,
+      boxes = trim ? ` /TrimBox ${box(trim)} /BleedBox ${box(bleed)}` : "",
       draw = enc.encode(`q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q\n`);
     obj(
       id,
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Im0 ${id + 2} 0 R >> >> /Contents ${id + 1} 0 R >>`
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}]${boxes} /Resources << /XObject << /Im0 ${id + 2} 0 R >> >> /Contents ${id + 1} 0 R >>`
     );
     obj(id + 1, `<< /Length ${draw.length} >>`, draw);
     obj(
       id + 2,
-      `<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>`,
-      jpeg
+      `<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /${flate ? "FlateDecode" : "DCTDecode"} /Length ${(flate || jpeg).length} >>`,
+      flate || jpeg
     );
   });
   const at = length;
@@ -307,16 +422,17 @@ function preflight(pages) {
   const out = [];
   for (const p of pages) {
     const n = state.pages.indexOf(p) + 1;
+    out.push(...textChecks(p, n));
     if (!p.panels.length) {
-      out.push({ pageId: p.id, text: `صفحهٔ ${fa(n)} قابی ندارد.` });
+      if (!p.layers?.length && !p.background) out.push({ pageId: p.id, text: `صفحهٔ ${fa(n)} خالی است.` });
       continue;
     }
     for (const pn of readingOrder(p)) {
-      const k = fa(panelNumber(pn.id, p));
-      if (!pn.image) out.push({ pageId: p.id, panelId: pn.id, text: `صفحهٔ ${fa(n)}، قاب ${k}: بدون تصویر` });
-      else if (p.preset !== "webtoon") {
+      const k = frameLabel(p, pn);
+      if (!pn.image) out.push({ pageId: p.id, panelId: pn.id, text: `صفحهٔ ${fa(n)}، ${k}: بدون تصویر` });
+      else if (!isScreenPreset(p.preset)) {
         const dpi = effectiveDpi(p, pn);
-        if (dpi < 200) out.push({ pageId: p.id, panelId: pn.id, text: `صفحهٔ ${fa(n)}، قاب ${k}: کیفیت چاپ کم (حدود ${fa(Math.round(dpi))}dpi)` });
+        if (dpi < 200) out.push({ pageId: p.id, panelId: pn.id, text: `صفحهٔ ${fa(n)}، ${k}: کیفیت چاپ کم (حدود ${fa(Math.round(dpi))}dpi)` });
       }
     }
   }
@@ -340,7 +456,8 @@ function renderPreflight() {
       els.exportDialog.close();
       state.activePageId = w.pageId;
       state.selectedPanelId = w.panelId || null;
-      setEditorTab(w.panelId ? "image" : "layout");
+      state.selectedLayerId = w.layerId || null;
+      setEditorTab(w.layerId ? "layers" : w.panelId ? "image" : "layout");
       renderAll();
     });
     root.append(b);
@@ -351,44 +468,76 @@ function renderPreflight() {
     root.append(more);
   }
 }
+// Lossless PDF pages: raw RGB rows compressed with zlib (FlateDecode), no JPEG artefacts at all.
+async function flateRgb(canvas) {
+  const { width: w, height: h } = canvas,
+    src = canvas.getContext("2d").getImageData(0, 0, w, h).data,
+    rgb = new Uint8Array(w * h * 3);
+  for (let i = 0, j = 0; i < src.length; i += 4, j += 3) {
+    rgb[j] = src[i];
+    rgb[j + 1] = src[i + 1];
+    rgb[j + 2] = src[i + 2];
+  }
+  const stream = new Blob([rgb]).stream().pipeThrough(new CompressionStream("deflate"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
 async function exportArtwork(type) {
   const pages = pagesForExport();
-  if (!pages.some(p => p.panels.length)) return exportStatus("صفحه هنوز قاب ندارد؛ اول قاب بسازید.", "error");
+  if (!pages.some(p => p.panels.length || p.layers?.length || p.background)) return exportStatus("صفحه هنوز خالی است؛ اول قاب یا لایه بسازید.", "error");
   const buttons = [$("#downloadPngBtn"), $("#printBookBtn")],
-    web = $("#exportSize")?.value === "web",
+    size = $("#exportSize")?.value || "print",
+    web = size === "web",
+    hi = size === "print600",
+    numbers = $("#exportNumbers")?.value === "yes",
+    folio = $("#exportFolio")?.value || "none",
+    folioStart = Math.round(parseNumber($("#exportFolioStart")?.value)) || 1,
+    bleed = web ? "none" : $("#exportBleed")?.value || "none",
+    jpg = $("#exportFormat")?.value === "jpg",
+    ext = jpg ? "jpg" : "png",
+    lossless = $("#exportPdfMode")?.value === "lossless" && typeof CompressionStream === "function",
     base = fileBase() || "comic",
     no = p => String(state.pages.indexOf(p) + 1).padStart(2, "0"),
-    render = p => drawPage(p, web ? Math.min(1080, (PAGE_PRESETS[p.preset] || PAGE_PRESETS.a4).width) : null);
+    widthOf = p => (PAGE_PRESETS[p.preset] || PAGE_PRESETS.a4).width,
+    render = async p => finishPage(await drawPage(p, web ? Math.min(1080, widthOf(p)) : hi && !isScreenPreset(p.preset) ? widthOf(p) * 2 : null, { numbers }), p, { folio, folioStart, bleed }),
+    imageBlob = async (r, p) => (jpg ? await new Promise(res => r.canvas.toBlob(res, "image/jpeg", 0.92)) : await canvasBlob(r.canvas, p, web, dpiOf(p))),
+    dpiOf = p => (web || isScreenPreset(p.preset) ? 96 : hi ? 600 : 300);
+  rememberExportChoice({ size, numbers, lossless: $("#exportPdfMode")?.value === "lossless", folio, folioStart, bleed: $("#exportBleed")?.value || "none", format: ext });
   buttons.forEach(x => (x.disabled = true));
   exportStatus(pages.length > 1 ? `در حال ساخت ${fa(pages.length)} صفحه…` : "در حال ساخت فایل…", "busy");
   try {
     if (type === "pdf") {
       const items = [];
       for (const p of pages) {
-        const canvas = await render(p),
-          blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.94));
-        if (!blob) throw Error("canvas");
-        items.push({ page: p, width: canvas.width, height: canvas.height, jpeg: new Uint8Array(await blob.arrayBuffer()), full: (PAGE_PRESETS[p.preset] || PAGE_PRESETS.a4).width });
+        const r = await render(p),
+          canvas = r.canvas,
+          item = { page: p, width: canvas.width, height: canvas.height, full: widthOf(p), trim: r.trim, bleed: r.bleed };
+        if (lossless) item.flate = await flateRgb(canvas);
+        else {
+          const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.95));
+          if (!blob) throw Error("canvas");
+          item.jpeg = new Uint8Array(await blob.arrayBuffer());
+        }
+        items.push(item);
         canvas.width = 0;
         canvas.height = 0;
       }
       downloadBlob(pdfFromImages(items), pages.length === 1 ? `${base}-page-${no(pages[0])}.pdf` : `${base}-book.pdf`);
     } else if (pages.length === 1) {
-      const canvas = await render(pages[0]),
-        blob = await canvasBlob(canvas, pages[0], web);
-      canvas.width = 0;
-      canvas.height = 0;
+      const r = await render(pages[0]),
+        blob = await imageBlob(r, pages[0]);
+      r.canvas.width = 0;
+      r.canvas.height = 0;
       if (!blob) throw Error("canvas");
-      downloadBlob(blob, `${base}-page-${no(pages[0])}.png`);
+      downloadBlob(blob, `${base}-page-${no(pages[0])}.${ext}`);
     } else {
       const files = [];
       for (const p of pages) {
-        const canvas = await render(p),
-          blob = await canvasBlob(canvas, p, web);
-        canvas.width = 0;
-        canvas.height = 0;
+        const r = await render(p),
+          blob = await imageBlob(r, p);
+        r.canvas.width = 0;
+        r.canvas.height = 0;
         if (!blob) throw Error("canvas");
-        files.push({ name: `${base}-page-${no(p)}.png`, bytes: new Uint8Array(await blob.arrayBuffer()) });
+        files.push({ name: `${base}-page-${no(p)}.${ext}`, bytes: new Uint8Array(await blob.arrayBuffer()) });
       }
       downloadBlob(zipPngs(files), `${base}-pages.zip`);
     }

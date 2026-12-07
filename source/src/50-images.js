@@ -58,8 +58,9 @@ function hashString(text) {
   }
   return `h${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}${text.length.toString(36)}`;
 }
-const MAX_IMG_SIDE = 4096,
-  MAX_IMG_BYTES = 80 * 1024 * 1024;
+// v27: up to 7200 px on the long side keeps a full A4 page sharp even at 600 dpi.
+const MAX_IMG_SIDE = 7200,
+  MAX_IMG_BYTES = 150 * 1024 * 1024;
 let toastNote = "";
 // Some systems give an empty MIME type (e.g. WebP on older Windows), so the extension is checked too.
 function isImageFile(f) {

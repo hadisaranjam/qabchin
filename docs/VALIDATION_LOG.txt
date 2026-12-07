@@ -1,0 +1,51 @@
+PASS  JavaScript syntax
+PASS  Source hashes
+PASS  Single-file build equals source (JS exact, CSS exact after un-embedding fonts)
+PASS  HTML IDs and static local resources
+PASS  Lexical bindings and named direct calls (AST)
+PASS  Templates: 14 models × 1–6 panels
+PASS  Locked panel geometry, orientation and complete coverage
+PASS  Magnet overlap resolution preserves a locked frame
+PASS  Small diagonal gap filling
+PASS  History snapshot preserves original image strings and geometry isolation
+PASS  Image placement at rotated angles stays finite
+PASS  CRC32 reference value
+PASS  PNG gets a valid pHYs chunk (300 dpi) and stays decodable
+PASS  Border primitives: all 9 styles finite, scale with k, none for gap 0
+PASS  Border primitives are identical for the same page at two display sizes (up to scale)
+PASS  Project loading validates hostile input and never changes geometry silently
+PASS  neighborsOf picks adjacent free frames first
+PASS  Re-layout keeps images in Persian reading order (all 14 models × 1–6)
+PASS  Local only: no external URL except the Dropbox API used after explicit sign-in and the GitHub key page the user opens
+PASS  Typography: one bundled family, Khamenei.ir (private package) or Vazirmatn (public web), never Reem Kufi; no font-size below .72rem
+PASS  Colour tokens meet WCAG AA in light and dark (text ≥4.5:1, field borders ≥3:1)
+PASS  Old project formats (≤9) still load: images-only page (v3) and style aliases
+PASS  Magnet: switching on needs no change; an overlapping frame may move while overlap does not grow
+PASS  Magnet: a dragged frame stops at contact and slides along the other axis (no jump)
+PASS  "Fix overlaps": ≥99% of 420 cases separated, locked frames untouched, little area lost
+PASS  "Fit edges": closes ≥90% of 70 perturbed layouts, adds almost no points, never overlaps or touches locks
+PASS  "Full puzzle" stages 1–2: every perturbed layout is covered without re-partitioning; frame count never changes
+PASS  "Border variety": works on all 14 layouts × 2–6 frames × 3 strengths, keeps coverage, page-edge points stay on the edge, same seed = same result
+PASS  Regular layouts: grid lines are straight and frames equal; all 84 regular layouts cover the page
+PASS  Reading order does not depend on the order of the panels array (420 layouts); manual order wins
+PASS  Edge offset keeps a rectangle rectangular and a slanted frame slanted
+PASS  Adding a frame: a smaller copy is found whenever the wanted size has no room
+PASS  Borders: a frame standing alone has an outline; page border adds four lines; tiled pages are unchanged
+PASS  Image: zoom slider range has an effect everywhere; print resolution is computed; same picture → same asset id
+PASS  v27 layers: hostile layers are cleaned, order kept, background and notes survive
+PASS  v27 balloons: every style gives a finite closed path; tail point stays in the path
+PASS  v27 text layout: wraps at the same words for any output width, shrinks when it does not fit
+PASS  v27: no 6-frame limit; MAX_PANELS is only a safety guard; version numbers
+PASS  v27 modes: each purpose has its preset and export defaults; screen presets are detected
+PASS  v27 Dropbox header: non-ASCII names are escaped (HTTP header safe)
+PASS  v27 merge: only two frames sharing an edge can merge
+PASS  v28 floating frame: old files mark the frame lying over others as floating; floats leave tiling, edges and fit checks alone
+PASS  v29 one frame kind: picture layers become floating frames that keep size, place, turn, mirror, opacity and stack slot
+PASS  v29 stack: one entry per floating frame; stale and duplicate entries go; new floats land on top; drawing order follows the stack
+PASS  v29 fonts: only safe family names and real font files are kept; the app font is behind every choice
+PASS  v30 text: Arabic letters and digits become Persian; spaces before punctuation go; text is kept otherwise
+PASS  v30 layers: alignment and line spacing survive cleaning; text height uses the page ratio
+PASS  v30 print: safe area per page kind; frame fill is a clean colour; page look keys
+PASS  v29 borders: open sides get square caps, shared sides and tick marks stay butt (no notch at free corners)
+PASS  ZIP local and end record signatures
+PASS  PDF object offsets and xref

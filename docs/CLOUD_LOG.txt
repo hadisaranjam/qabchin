@@ -1,0 +1,29 @@
+  [A warning] <meta name="apple-mobile-web-app-capable" content="yes"> is deprecated. Please include <meta name="mobile-web-app-capable" content="yes">
+  [A error] Failed to load resource: the server responded with a status of 400 (Bad Request)
+PASS sign-in: a wrong code is refused with a clear message; nothing is stored "کد پذیرفته نشد؛ دوباره «اجازه در دراپ‌باکس» را بزنید و کد تازه را بچسبانید."
+  [A warning] <meta name="apple-mobile-web-app-capable" content="yes"> is deprecated. Please include <meta name="mobile-web-app-capable" content="yes">
+  [A error] Failed to load resource: the server responded with a status of 409 (Conflict)
+PASS sign-in with the right code makes a Dropbox account; the app key is kept, no secret is asked {"kind":"دراپ‌باکس · tester@example.invalid","lib":true,"secretField":false}
+PASS device A: a new book with frames and a picture is sent to Dropbox automatically (book, meta, assets, daily version) 4
+  [B warning] <meta name="apple-mobile-web-app-capable" content="yes"> is deprecated. Please include <meta name="mobile-web-app-capable" content="yes">
+PASS device B: after sign-in the book shows as "only in Dropbox"; opening it brings frames and picture "فقط در دراپ‌باکس"
+  [A error] Failed to load resource: the server responded with a status of 409 (Conflict)
+PASS edits on both devices at once: nothing is lost — the other version is kept as its own book {"names":["کتاب ابری — نسخهٔ دستگاه دیگر","کتاب ابری"],"otherCopyFrames":6}
+PASS device B sees the newer version and gets it (its own unsent edits would be kept as a copy) "نسخهٔ تازه‌تر در دراپ‌باکس"
+  [A error] Failed to load resource: net::ERR_INTERNET_DISCONNECTED
+  [A warning] cloud CloudError: اتصال به دراپ‌باکس برقرار نشد.
+    at Object.call (http://127.0.0.1:8124/app.js:9362:13)
+    at async Object.upload (http://127.0.0.1:8124/app.js:9392:15)
+    at async Object.pushBoo
+  [B error] Failed to load resource: net::ERR_INTERNET_DISCONNECTED
+  [B warning] cloud CloudError: اتصال به دراپ‌باکس برقرار نشد.
+    at Object.call (http://127.0.0.1:8124/app.js:9362:13)
+    at async Object.upload (http://127.0.0.1:8124/app.js:9392:15)
+    at async Object.pushBoo
+PASS offline: editing keeps working, chip says offline, work is sent when the connection is back "ok"
+  store books: [ 'mxdeatcz-k7ltrk', 'mxdeb6sq-d4997i' ]
+PASS moving a book to the bin also moves it to /trash in Dropbox (recoverable); the open book cannot be binned "به سطل بازیافت"
+
+errors: none
+
+8/8 passed · Dropbox calls: 36

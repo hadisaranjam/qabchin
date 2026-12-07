@@ -21,6 +21,18 @@ function beginDrag(e, pn, box, pageSize) {
     e.preventDefault();
     return pickOrder(pn);
   }
+  if (state.editorTab === "layout" && e.target.closest?.(".frame-shell")) {
+    if (state.mergePick && state.mergePick !== pn.id) {
+      e.preventDefault();
+      return mergePanels(state.mergePick, pn.id);
+    }
+    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+      e.preventDefault();
+      return toggleMulti(pn.id);
+    }
+  }
+  if (state.multi.length) state.multi = [];
+  if (state.editorTab === "layers") state.selectedLayerId = null;
   const wasSelected = state.selectedPanelId === pn.id;
   state.selectedPanelId = pn.id;
   if (!wasSelected) state.selectedVertex = null;
@@ -31,7 +43,7 @@ function beginDrag(e, pn, box, pageSize) {
   if (!pn.locked && vertex) mode = "vertex";
   else if (!pn.locked && edge) mode = "edge";
   else if (state.editorTab === "image" && pn.image) mode = "image";
-  else if (state.editorTab === "layout" && !pn.locked) mode = "move";
+  else if ((state.editorTab === "layout" || state.editorTab === "layers") && !pn.locked) mode = "move";
   if (e.pointerType === "touch" && !wasSelected && (mode === "move" || mode === "image")) mode = "select";
   const pl = pn.image ? mediaPlacement(pn.image, box.w, box.h) : null;
   state.drag = {
@@ -83,7 +95,7 @@ function linkNeighbours(p, pn, d) {
         [i, nx]
       ];
     for (const q of p.panels) {
-      if (q === pn || q.locked) continue;
+      if (q === pn || q.locked || isFloat(q) || isFloat(pn)) continue;
       const poly = globalPolygon(q);
       let inserted = false;
       for (const k of [i, pv, nx]) {
@@ -123,7 +135,7 @@ function linkNeighbours(p, pn, d) {
     onLine = v => Math.abs((v[0] - A[0]) * (B[1] - A[1]) - (v[1] - A[1]) * (B[0] - A[0])) / len < MESH_EPS,
     eps = MESH_EPS / len;
   for (const q of p.panels) {
-    if (q === pn || q.locked) continue;
+    if (q === pn || q.locked || isFloat(q) || isFloat(pn)) continue;
     const src = globalPolygon(q),
       poly = [],
       links = [];
@@ -357,6 +369,13 @@ function endDrag(e) {
       if (clean.length >= 3 && clean.length !== shapePolygon(f.pn).length) applyGlobalPolygon(f.pn, clean);
     }
     if (d.mode !== "image") {
+      // With the magnet off, a frame dropped over other frames is meant to sit on top of them: it floats.
+      const moved = d.mode === "move" && !p.magnet ? p.panels.find(x => x.id === d.panelId) : null;
+      if (moved && !isFloat(moved) && overlapWith(p, moved) > 1) {
+        moved.float = true;
+        moved.layer = Math.max(0, ...p.panels.map(x => x.layer || 0)) + 1;
+        d.floated = true;
+      }
       p.isTiled = coverageOkay(p);
       p.boundaries = sharedEdges(p);
     }
@@ -373,6 +392,57 @@ function endDrag(e) {
     lastTap = { key: d.tapKey, t: now };
   } else lastTap = { key: "", t: 0 };
   renderAll();
+  if (d.floated) showToast("قاب روی قاب‌های دیگر رفت و شناور شد؛ حاشیه و سایه‌اش در «قاب‌ها» است.", { undo: true });
+}
+// ───── Floating frames (v28) ─────
+function topLayer(p) {
+  return Math.max(0, ...p.panels.map(x => x.layer || 0)) + 1;
+}
+function setFloat(on, id = state.selectedPanelId) {
+  const p = page(),
+    pn = p.panels.find(q => q.id === id);
+  if (!pn) return showToast("اول یک قاب را انتخاب کنید.");
+  if (!!pn.float === on) return;
+  if (!on && p.magnet && overlapWith(p, { ...pn, float: false }) > 0.0005)
+    return showToast("این قاب روی قاب‌های دیگر است؛ اول آن را به جای خالی ببرید یا آهنربا را خاموش کنید.");
+  remember();
+  pn.float = on;
+  if (on) pn.layer = topLayer(p);
+  else delete pn.unnumbered;
+  p.panels.forEach(q => delete q.order);
+  p.isTiled = coverageOkay(p);
+  p.boundaries = sharedEdges(p);
+  renderAll();
+  syncFrameRefs(p);
+  showToast(on ? "قاب شناور شد: بالای فهرست لایه‌هاست و با بالا/پایین جایش را عوض می‌کنید." : "قاب به صفحه چسبید و دوباره جزو چیدمان است.", { undo: true });
+}
+function addFloatPanel() {
+  const p = page();
+  if (p.panels.length >= MAX_PANELS) return showToast("صفحه به سقف فنی ۶۰ قاب رسیده است.");
+  const pr = PAGE_PRESETS[p.preset] || PAGE_PRESETS.vaziri,
+    w = 44,
+    h = clamp((w * pr.width * 3) / (4 * pr.height), 12, 70),
+    sel = panel(),
+    cx = sel ? sel.x + sel.w / 2 : 50,
+    cy = sel ? sel.y + sel.h / 2 : 50,
+    pn = newPanel(clamp(cx - w / 2, 0, 100 - w), clamp(cy - h / 2, 0, 100 - h), w, h);
+  pn.float = true;
+  pn.layer = topLayer(p);
+  remember();
+  p.panels.forEach(q => delete q.order);
+  p.panels.push(pn);
+  p.targetCount = p.panels.length;
+  state.selectedPanelId = pn.id;
+  renderAll();
+  showToast("قاب شناور روی صفحه نشست؛ بکشیدش یا با گوشه‌ها اندازه‌اش را عوض کنید.");
+}
+function setFloatStyle(field, value) {
+  const pn = panel();
+  if (!pn || !isFloat(pn)) return;
+  if (value === null) delete pn[field];
+  else pn[field] = value;
+  renderPage();
+  renderControls();
 }
 // Manual reading order: the user taps the frames in the order they should be read.
 function startOrderMode() {
@@ -387,14 +457,17 @@ function pickOrder(pn) {
   const m = state.orderMode,
     p = page();
   if (m.picked.includes(pn.id)) return;
+  if (pn.unnumbered) return showToast("این تصویر شناور شماره ندارد؛ قاب‌های شماره‌دار را بزنید.");
   m.picked.push(pn.id);
-  if (m.picked.length < p.panels.length) {
+  const total = p.panels.filter(q => !q.unnumbered).length;
+  if (m.picked.length < total) {
     renderAll();
-    return showToast(`${fa(m.picked.length)} از ${fa(p.panels.length)} قاب انتخاب شد.`, { sticky: true });
+    return showToast(`${fa(m.picked.length)} از ${fa(total)} قاب انتخاب شد.`, { sticky: true });
   }
   state.orderMode = null;
   remember();
   m.picked.forEach((id, i) => (p.panels.find(q => q.id === id).order = i + 1));
+  p.panels.filter(q => q.unnumbered).forEach((q, i) => (q.order = 90 + i));
   renderAll();
   showToast("ترتیب خوانش ثبت شد.", { undo: true });
 }
@@ -572,7 +645,7 @@ async function offerSplitInstead() {
 function offerExpansion(pn) {
   const dialog = $("#expandPrompt"),
     p = page();
-  if (!p.magnet || !dialog?.showModal) return;
+  if (!p.magnet || !dialog?.showModal || isFloat(pn)) return;
   const initial = { x: pn.x, y: pn.y, w: pn.w, h: pn.h, shape: pn.shape, customPoly: pn.customPoly ? pn.customPoly.map(v => [...v]) : null };
   let possible = false;
   for (const btn of $$("[data-expand]", dialog)) {
@@ -591,7 +664,7 @@ function offerExpansion(pn) {
 // exact shape of the largest free area, and finally an offer to split a frame.
 function addFreePanel(shape, size, x = null, y = null) {
   const p = page();
-  if (p.panels.length >= MAX_PANELS) return showToast("صفحه ۶ قاب دارد؛ برای قاب تازه یکی را حذف یا دو قاب را یکی کنید.");
+  if (p.panels.length >= MAX_PANELS) return showToast("صفحه به سقف فنی ۶۰ قاب رسیده است.");
   const base = sizePreset(size, p),
     at = (sz, cx, cy) => newPanel(clamp(cx - sz.w / 2, 0, 100 - sz.w), clamp(cy - sz.h / 2, 0, 100 - sz.h), sz.w, sz.h, shape);
   let pn = null,
@@ -615,7 +688,7 @@ function addFreePanel(shape, size, x = null, y = null) {
       }
     }
     if (!pn) {
-      const cells = freeCells(p.panels.map(globalPolygon));
+      const cells = freeCells(solidPanels(p).map(globalPolygon));
       if (cells && cellsArea(cells) >= 100) return addPanelInGap();
       return offerSplitInstead();
     }
@@ -633,8 +706,8 @@ function addFreePanel(shape, size, x = null, y = null) {
 }
 function addPanelInGap() {
   const p = page();
-  if (p.panels.length >= MAX_PANELS) return showToast("صفحه حداکثر ۶ قاب دارد.");
-  const cells = freeCells(p.panels.map(globalPolygon));
+  if (p.panels.length >= MAX_PANELS) return showToast("صفحه به سقف فنی ۶۰ قاب رسیده است.");
+  const cells = freeCells(solidPanels(p).map(globalPolygon));
   if (!cells?.length || cellsArea(cells) < 1) return showToast("فضای خالیِ کافی برای قاب جدید پیدا نشد.");
   const groups = cellComponents(cells).sort((a, b) => cellsArea(b) - cellsArea(a)),
     poly = mergeCells(groups[0]) || [...groups[0]].sort((a, b) => polyArea(b) - polyArea(a))[0],
@@ -667,7 +740,7 @@ function duplicatePanel() {
   const p = page(),
     pn = panel();
   if (!pn) return;
-  if (p.panels.length >= MAX_PANELS) return showToast("صفحه ۶ قاب دارد؛ برای قاب تازه یکی را حذف یا دو قاب را یکی کنید.");
+  if (p.panels.length >= MAX_PANELS) return showToast("صفحه به سقف فنی ۶۰ قاب رسیده است.");
   let c = { ...clonePanel(pn), id: uid(), locked: false, image: pn.image ? { ...pn.image } : null },
     note = "";
   delete c.order;
@@ -687,6 +760,14 @@ function duplicatePanel() {
   remember();
   p.panels.forEach(q => delete q.order);
   p.panels.push(c);
+  if (isFloat(pn)) {
+    const list = syncFrameRefs(p),
+      mine = list.findIndex(l => isFrameRef(l) && l.id === c.id),
+      [ref] = list.splice(mine, 1),
+      at = list.findIndex(l => isFrameRef(l) && l.id === pn.id);
+    ref.below = !!list[at]?.below;
+    list.splice(at + 1, 0, ref);
+  }
   p.isTiled = false;
   p.boundaries = [];
   state.selectedPanelId = c.id;
@@ -783,15 +864,18 @@ function alignFrame(where) {
   pn.fitBasePoly = null;
   guardPanelEdit(p, pn, before, snap);
 }
+// Front / back. A floating frame steps through the one stack; a layout frame sent to the front becomes floating.
 function reorderFrame(where) {
   const pn = panel(),
     p = page();
   if (!pn) return;
+  if (isFloat(pn)) return moveLayer(pn.id, where === "front" ? 1 : -1);
+  if (where === "front") return setFloat(true, pn.id);
   remember();
   const layers = p.panels.map(x => x.layer || 0);
-  pn.layer = where === "front" ? Math.max(...layers) + 1 : Math.min(...layers) - 1;
+  pn.layer = Math.min(...layers) - 1;
   if (Math.abs(pn.layer) > 10) {
-    const order = drawOrder(p);
+    const order = drawOrder(p).filter(x => !isFloat(x));
     order.forEach((x, i) => (x.layer = i));
   }
   renderAll();
@@ -842,4 +926,71 @@ function randomizePanel() {
   pn.fitBasePoly = poly;
   p.boundaries = [];
   renderAll();
+}
+
+// Ctrl/Shift+click builds a multi-selection; with exactly two neighbours the floating bar offers "merge".
+function toggleMulti(id) {
+  const cur = state.selectedPanelId;
+  if (!state.multi.length && cur && cur !== id) state.multi = [cur];
+  state.multi = state.multi.includes(id) ? state.multi.filter(x => x !== id) : [...state.multi, id];
+  state.selectedPanelId = state.multi.at(-1) || null;
+  state.mergePick = null;
+  renderAll();
+  if (state.multi.length === 2) {
+    const p = page(),
+      [a, b] = state.multi.map(x => p.panels.find(q => q.id === x));
+    showToast(a && b && mergeCandidate(a, b) ? "دو قاب کنار هم انتخاب شد؛ «یکی‌کردن» در نوار شناور است." : "دو قاب انتخاب شد، اما ضلع مشترک ندارند و یکی نمی‌شوند.");
+  }
+}
+function multiToolbar(p, W, H) {
+  const list = state.multi.map(id => p.panels.find(q => q.id === id)).filter(Boolean),
+    box = polygonBounds(list.flatMap(globalPolygon)),
+    bar = document.createElement("div"),
+    canMerge = list.length === 2 && !list.some(q => q.locked) && !!mergeCandidate(list[0], list[1]),
+    items = [
+      ["merge", canMerge ? "یکی‌کردن این دو قاب" : "یکی‌کردن (فقط دو قابِ هم‌مرز)", () => mergePanels(list[0].id, list[1].id), "", !canMerge],
+      ["lock", "قفل یا بازکردن همه", () => {
+        remember();
+        const lock = !list.every(q => q.locked);
+        list.forEach(q => (q.locked = lock));
+        renderAll();
+      }],
+      ["trash", `حذف ${fa(list.length)} قاب`, async () => {
+        if (!(await ask(`${fa(list.length)} قاب انتخاب‌شده حذف شود؟ با «واگرد» برمی‌گردد.`, { ok: "حذف", danger: true }))) return;
+        remember();
+        p.panels = p.panels.filter(q => !state.multi.includes(q.id));
+        state.multi = [];
+        state.selectedPanelId = null;
+        p.isTiled = coverageOkay(p);
+        p.boundaries = sharedEdges(p);
+        renderAll();
+      }, "danger"],
+      ["fit", "لغو انتخاب چندتایی", () => {
+        state.multi = [];
+        renderAll();
+      }]
+    ];
+  bar.className = "frame-toolbar multi-toolbar";
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", `ابزار ${fa(list.length)} قاب انتخاب‌شده`);
+  bar.addEventListener("pointerdown", e => e.stopPropagation());
+  const label = document.createElement("span");
+  label.className = "bar-label";
+  label.textContent = `${fa(list.length)} قاب`;
+  bar.append(label);
+  for (const [icon, title, fn, cls, disabled] of items) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `icon-btn${cls ? " " + cls : ""}`;
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    b.innerHTML = ICONS[icon];
+    b.disabled = !!disabled;
+    b.addEventListener("click", fn);
+    bar.append(b);
+  }
+  const x = ((box.x + box.w / 2) / 100) * W,
+    y = (box.y / 100) * H;
+  bar.style.cssText = `left:${clamp(x - 110, -20, W - 200)}px;top:${y - 60 >= -40 ? y - 60 : ((box.y + box.h) / 100) * H + 12}px`;
+  return bar;
 }

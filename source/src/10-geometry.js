@@ -1,3 +1,35 @@
+// یک قاب، دو حالت (v29): «در چیدمان» (جزو شبکهٔ صفحه، آهنربا و مرزهای مشترک) یا «شناور» (هر جا، روی یا زیر بقیه،
+// با حاشیه، سایه و پیدایی خودش). جای قاب شناور در پشتهٔ لایه‌هاست، کنار بالن و متن: page.layers یک ردیف
+// {kind:"frame", id:<panel id>, below} برای هر قاب شناور دارد. «تصویر شناور» همان قاب شناور بی‌حاشیه است.
+const isFloat = q => !!(q && q.float);
+const solidPanels = p => p.panels.filter(q => !q.float);
+const solidView = p => (p.panels.some(isFloat) ? { ...p, panels: solidPanels(p) } : p);
+const withFloats = (p, panels) => [...panels, ...p.panels.filter(isFloat).filter(q => !panels.some(x => x.id === q.id)).map(q => clonePanel(q))];
+const isFrameRef = l => l?.kind === "frame";
+// Keeps exactly one stack entry per floating frame: stale entries go, new floating frames land on top.
+function syncFrameRefs(p) {
+  if (!Array.isArray(p.layers)) p.layers = [];
+  const floats = p.panels.filter(isFloat),
+    ids = new Set(floats.map(q => q.id)),
+    seen = new Set();
+  const kept = p.layers.filter(l => {
+    if (!isFrameRef(l)) return true;
+    if (!ids.has(l.id) || seen.has(l.id)) return false;
+    seen.add(l.id);
+    return true;
+  });
+  if (kept.length !== p.layers.length) p.layers = kept;
+  floats
+    .filter(q => !seen.has(q.id))
+    .sort((a, b) => (a.layer || 0) - (b.layer || 0))
+    .forEach(q => p.layers.push({ kind: "frame", id: q.id, below: false }));
+  return p.layers;
+}
+function frameRef(p, id) {
+  return (p.layers || []).find(l => isFrameRef(l) && l.id === id) || null;
+}
+// floating frame opacity (5–100)
+const frameOpacity = pn => (Number.isFinite(pn?.opacity) ? clamp(pn.opacity, 5, 100) : 100);
 // هندسهٔ قاب‌ها: چندضلعی‌ها، چیدمان‌های آماده، پوشش کامل، آهنربا و جورچین
 function shapePolygon(pn) {
   if (pn.customPoly?.length >= 3) return pn.customPoly;
@@ -66,14 +98,32 @@ function readingOrder(p = page()) {
   }
   return rows.flatMap(row => row.sort((a, b) => b.x + b.w / 2 - (a.x + a.w / 2) || a.y - b.y || tie(a, b)));
 }
-function panelNumber(id, p = page()) {
-  return readingOrder(p).findIndex(x => x.id === id) + 1;
+// Frames that carry a number: a floating picture (ready balloon, logo, ornament) can opt out with `unnumbered`.
+function numberedOrder(p = page()) {
+  return readingOrder(p).filter(q => !q.unnumbered);
 }
+function panelNumber(id, p = page()) {
+  return numberedOrder(p).findIndex(x => x.id === id) + 1;
+}
+function frameLabel(p, pn) {
+  const n = panelNumber(pn.id, p);
+  return pn.name || (n ? `قاب ${fa(n)}` : "تصویر شناور");
+}
+// Bottom to top: floating frames sent under the layout, the layout frames, then floating frames in stack order.
 function drawOrder(p = page()) {
-  return p.panels
+  const solid = p.panels
     .map((pn, i) => ({ pn, i }))
+    .filter(x => !isFloat(x.pn))
     .sort((a, b) => (a.pn.layer || 0) - (b.pn.layer || 0) || a.i - b.i)
     .map(x => x.pn);
+  const byId = new Map(p.panels.map(q => [q.id, q])),
+    refs = (p.layers || []).filter(isFrameRef),
+    pick = below => refs.filter(r => !!r.below === below).map(r => byId.get(r.id)).filter(q => q && isFloat(q)),
+    lower = pick(true),
+    upper = pick(false),
+    listed = new Set([...lower, ...upper]),
+    loose = p.panels.filter(q => isFloat(q) && !listed.has(q)).sort((a, b) => (a.layer || 0) - (b.layer || 0));
+  return [...lower, ...solid, ...upper, ...loose];
 }
 function frameSpecs(pn, p = page()) {
   const pr = PAGE_PRESETS[p.preset] || PAGE_PRESETS.vaziri,
@@ -121,8 +171,13 @@ function polygonIsValid(poly) {
 // whatever the zoom. Every snap is recorded in state.snapLines so the stage can draw a guide.
 function snapCoordinate(value, axis, pn, disabled = false) {
   if (disabled || !state.snap) return value;
-  const candidates = [0, 50, 100];
-  page().panels.forEach(q => {
+  const pg = page(),
+    safe = safeInsets(pg),
+    candidates = [0, 50, 100, axis === 0 ? safe.l : safe.t, axis === 0 ? 100 - safe.r : 100 - safe.b];
+  // floating frames also line up with balloons and text
+  if (isFloat(pn))
+    for (const l of pg.layers || []) if (!isFrameRef(l) && !l.hidden) candidates.push(axis === 0 ? l.x : l.y, axis === 0 ? l.x + l.w : l.y + l.h);
+  pg.panels.forEach(q => {
     if (q === pn || q.id === pn.id) return;
     globalPolygon(q).forEach(v => candidates.push(v[axis]));
     candidates.push(axis === 0 ? q.x : q.y, axis === 0 ? q.x + q.w : q.y + q.h);
@@ -464,7 +519,7 @@ function projectPoint(p, a, b) {
 }
 function sharedEdges(p) {
   const edges = [];
-  p.panels.forEach(pn => {
+  solidPanels(p).forEach(pn => {
     const poly = globalPolygon(pn);
     poly.forEach((a, i) => {
       const b = poly[(i + 1) % poly.length],
@@ -544,8 +599,8 @@ function lockBadgePosition(poly) {
   return best.point;
 }
 function coverageOkay(p) {
-  if (!p.panels.length) return false;
-  const polys = p.panels.map(globalPolygon);
+  const polys = solidPanels(p).map(globalPolygon);
+  if (!polys.length) return false;
   if (Math.abs(polys.reduce((s, x) => s + polyArea(x), 0) - 10000) > 2) return false;
   for (let y = 1.73; y < 100; y += 3.91)
     for (let x = 2.37; x < 100; x += 3.83)
@@ -685,16 +740,18 @@ function intersectionArea(a, b) {
 }
 function panelFits(p, pn, limit = 0.0005) {
   const poly = globalPolygon(pn);
+  if (isFloat(pn)) return polygonIsValid(poly);
   return (
     polygonIsValid(poly) &&
-    p.panels.every(q => q === pn || q.id === pn.id || intersectionArea(poly, globalPolygon(q)) < limit)
+    p.panels.every(q => q === pn || q.id === pn.id || isFloat(q) || intersectionArea(poly, globalPolygon(q)) < limit)
   );
 }
 // Total area this frame shares with the other frames of the page.
 function overlapWith(p, pn) {
+  if (isFloat(pn)) return 0;
   const poly = globalPolygon(pn);
   let sum = 0;
-  for (const q of p.panels) if (q !== pn && q.id !== pn.id) sum += intersectionArea(poly, globalPolygon(q));
+  for (const q of p.panels) if (q !== pn && q.id !== pn.id && !isFloat(q)) sum += intersectionArea(poly, globalPolygon(q));
   return sum;
 }
 // The magnet rule: a frame may go anywhere it does not overlap. A frame that already overlapped (magnet was off)
@@ -704,8 +761,9 @@ function fitsOrBetter(p, pn, base = 0) {
   return polygonIsValid(globalPolygon(pn)) && overlapWith(p, pn) <= base + 1e-4;
 }
 function blockerOf(p, pn) {
+  if (isFloat(pn)) return null;
   const poly = globalPolygon(pn);
-  return p.panels.find(q => q !== pn && q.id !== pn.id && intersectionArea(poly, globalPolygon(q)) >= 0.0005) || null;
+  return p.panels.find(q => q !== pn && q.id !== pn.id && !isFloat(q) && intersectionArea(poly, globalPolygon(q)) >= 0.0005) || null;
 }
 function clonePanel(q) {
   return { ...q, customPoly: q.customPoly ? q.customPoly.map(v => [...v]) : null, fitBasePoly: null };
@@ -975,7 +1033,7 @@ function keepOrientation(original, candidate, p) {
   return start < 0.9 ? end < 0.99 : start > 1.1 ? end > 1.01 : true;
 }
 function growPanel(p, pn, axes = "both") {
-  if (pn.locked) return false;
+  if (pn.locked || isFloat(pn)) return false;
   const initial = clonePanel(pn),
     order =
       initial.w * (PAGE_PRESETS[p.preset] || PAGE_PRESETS.vaziri).width <
@@ -1465,7 +1523,7 @@ function constrainedLayout(p, anchor = null) {
   const components = cellComponents(cells);
   while (free.length < components.length) {
     if (fixed.length + free.length >= MAX_PANELS)
-      return { error: "فضای آزاد چند بخش جدا دارد و سقف ۶ قاب اجازهٔ افزودن قاب مکمل نمی‌دهد." };
+      return { error: "فضای آزاد بیش از حد تکه‌تکه است؛ چند قاب را یکی کنید." };
     const c = components[free.length],
       v = cellCenter(c),
       extra = newPanel(clamp(v[0] - 14, 0, 72), clamp(v[1] - 14, 0, 72), 28, 28);
@@ -1474,7 +1532,7 @@ function constrainedLayout(p, anchor = null) {
   }
   if (!free.length) {
     if (p.panels.length >= MAX_PANELS)
-      return { error: "برای فضای خالی به یک قاب دیگر نیاز است، اما صفحه به سقف ۶ قاب رسیده است." };
+      return { error: "صفحه به سقف فنی قاب‌ها رسیده است." };
     const v = cellCenter(cells),
       extra = newPanel(clamp(v[0] - 14, 0, 72), clamp(v[1] - 14, 0, 72), 28, 28);
     extra.autoAdded = true;
@@ -1504,7 +1562,7 @@ function constrainedLayout(p, anchor = null) {
     if (fallback && coverageOkay({ ...p, panels: fallback })) return { panels: fallback };
     return {
       error:
-        "با قفل‌ها و جهت فعلی قاب‌ها، این فضای خالی با حداکثر ۶ قاب پُر نمی‌شود؛ یک قاب را باز یا جای قاب‌های آزاد را کمی تغییر دهید."
+        "با قفل‌ها و جهت فعلی قاب‌ها، این فضای خالی با قاب‌های فعلی پُر نمی‌شود؛ یک قاب را باز یا جای قاب‌های آزاد را کمی تغییر دهید."
     };
   }
   free.forEach(q => {
@@ -1626,7 +1684,7 @@ function solveTidy(d) {
   return pushed || corners;
 }
 function gapCount(p) {
-  const cells = freeCells(p.panels.map(globalPolygon));
+  const cells = freeCells(solidPanels(p).map(globalPolygon));
   if (!cells) return 0;
   return cellComponents(cells.filter(c => polyArea(c) > 0.02)).filter(g => cellsArea(g) > 0.5).length;
 }
@@ -1658,7 +1716,7 @@ function proposeLayout(panels, { title, done, note = "", again = null }) {
   if (sum.added) bits.push(`${fa(sum.added)} قاب تازه`);
   if (sum.removed) bits.push(`${fa(sum.removed)} قاب حذف می‌شود`);
   if (note) bits.push(note);
-  state.preview = { pageId: p.id, panels, title, text: bits.join(" · "), done, again };
+  state.preview = { pageId: p.id, panels, title, text: bits.join("، "), done, again };
   state.selectedPanelId = null;
   renderAll();
   return true;
@@ -1686,7 +1744,7 @@ function tidyFrames({ direct = false } = {}) {
   const p = page();
   if (!p.panels.length) return showToast("اول یک قاب بسازید.");
   if (coverageOkay(p)) return showToast("صفحه شکافی ندارد.");
-  const d = draftOf(p);
+  const d = draftOf(solidView(p));
   solveTidy(d);
   const left = coverageOkay(d) ? 0 : gapCount(d),
     opts = {
@@ -1694,35 +1752,35 @@ function tidyFrames({ direct = false } = {}) {
       note: left ? `${fa(left)} شکاف بزرگ می‌ماند` : "همهٔ شکاف‌ها بسته می‌شود",
       done: left ? "لبه‌ها تا قاب کناری کشیده شدند؛ برای فضای بزرگِ مانده «جورچین کامل» را بزنید." : "لبه‌ها فیت شدند و شکافی نماند."
     };
-  if (!proposeLayout(d.panels, opts)) return showToast("لبهٔ آزادی برای کشیدن پیدا نشد؛ «جورچین کامل» را امتحان کنید.");
+  if (!proposeLayout(withFloats(p, d.panels), opts)) return showToast("لبهٔ آزادی برای کشیدن پیدا نشد؛ «جورچین کامل» را امتحان کنید.");
   if (direct) applyPreview();
 }
 function smartPuzzle() {
   const p = page();
   if (!p.panels.length) return showToast("اول یک تا شش قاب بسازید.");
   if (coverageOkay(p)) return showToast("صفحه شکافی ندارد.");
-  const d = draftOf(p);
+  const d = draftOf(solidView(p));
   let note = "شکل قاب‌ها حفظ می‌شود";
   if (d.panels.some(q => !panelFits(d, q))) resolveMagnetOverlaps(d);
   solveTidy(d);
   if (!coverageOkay(d)) fillPolygonGaps(d, "complete");
   if (!coverageOkay(d)) {
-    const result = constrainedLayout(p);
+    const result = constrainedLayout(solidView(p));
     if (result.error) return showToast(result.error);
     d.panels = result.panels;
     note = "قاب‌های آزاد از نو تقسیم می‌شوند";
   }
-  if (!proposeLayout(d.panels, { title: "جورچین کامل", note, done: "صفحه بدون شکاف بین قاب‌ها تقسیم شد." }))
+  if (!proposeLayout(withFloats(p, d.panels), { title: "جورچین کامل", note, done: "صفحه بدون شکاف بین قاب‌ها تقسیم شد." }))
     showToast("چیزی برای تغییر پیدا نشد.");
 }
 let varietySeed = 1;
 function creativeReflow() {
   const p = page();
-  if (p.panels.filter(q => !q.locked).length < 2) return showToast("برای تنوع مرزها دست‌کم دو قاب آزاد لازم است.");
+  if (solidPanels(p).filter(q => !q.locked).length < 2) return showToast("برای تنوع مرزها دست‌کم دو قاب آزاد لازم است.");
   if (p.panels.some(q => !panelFits(p, q))) return showToast("اول هم‌پوشانی قاب‌ها را رفع کنید.");
   const make = () => {
     for (let tries = 0; tries < 8; tries++) {
-      const d = varyBorders(p, state.varietyStrength, varietySeed++);
+      const d = varyBorders(solidView(p), state.varietyStrength, varietySeed++);
       if (d) return d;
     }
     return null;
@@ -1730,17 +1788,17 @@ function creativeReflow() {
   const show = () => {
     const d = make();
     if (!d) return showToast("مرز مشترکِ آزادی برای تغییر پیدا نشد؛ قاب‌ها باید به هم چسبیده باشند.");
-    proposeLayout(d.panels, { title: "تنوع مرزها", done: "مرزهای داخلی تغییر کردند؛ قفل‌ها ثابت ماندند.", again: show });
+    proposeLayout(withFloats(p, d.panels), { title: "تنوع مرزها", done: "مرزهای داخلی تغییر کردند؛ قفل‌ها ثابت ماندند.", again: show });
   };
   show();
 }
 function fixOverlaps() {
   const p = page();
   if (p.panels.every(q => panelFits(p, q))) return showToast("هیچ دو قابی روی هم نیستند.");
-  const d = draftOf(p),
+  const d = draftOf(solidView(p)),
     all = resolveMagnetOverlaps(d);
   if (
-    !proposeLayout(d.panels, {
+    !proposeLayout(withFloats(p, d.panels), {
       title: "رفع هم‌پوشانی",
       note: all ? "" : "بخشی از هم‌پوشانی می‌ماند",
       done: all ? "هم‌پوشانی قاب‌ها رفع شد." : "تا جای ممکن جدا شدند؛ یک قفل را باز کنید یا قابی را جابه‌جا کنید."
@@ -1754,7 +1812,7 @@ function splitPanel(dir) {
     pn = panel();
   if (!pn) return showToast("اول یک قاب را انتخاب کنید.");
   if (pn.locked) return showToast("این قاب قفل است؛ اول قفلش را باز کنید.");
-  if (p.panels.length >= MAX_PANELS) return showToast("صفحه ۶ قاب دارد؛ برای قاب تازه یکی را حذف یا دو قاب را یکی کنید.");
+  if (p.panels.length >= MAX_PANELS) return showToast("صفحه به سقف فنی ۶۰ قاب رسیده است.");
   const poly = globalPolygon(pn),
     b = polygonBounds(poly),
     cx = b.x + b.w / 2,
@@ -1789,39 +1847,57 @@ function splitPanel(dir) {
   renderAll();
   showToast("قاب دو نیم شد.", { undo: true });
 }
-async function mergeWithNeighbor() {
+// v27: merging is explicit. The user picks the two frames (Ctrl/Shift+click, or "merge" then a click on the
+// second frame); nothing is merged with a neighbour the user did not choose.
+function mergeCandidate(pn, q) {
+  const perim = poly => poly.reduce((s, v, i) => s + pointDistance(v, poly[(i + 1) % poly.length]), 0),
+    a = globalPolygon(pn),
+    b = globalPolygon(q),
+    joined = isFloat(pn) === isFloat(q) ? mergeCells([a, b]) : null;
+  if (!joined || joined.length > 12 || !polygonIsValid(joined)) return null;
+  const shared = (perim(a) + perim(b) - perim(joined)) / 2;
+  return shared > 1 ? joined : null;
+}
+async function mergePanels(idA, idB) {
   const p = page(),
-    pn = panel();
-  if (!pn) return showToast("اول یک قاب را انتخاب کنید.");
-  if (pn.locked) return showToast("این قاب قفل است؛ اول قفلش را باز کنید.");
-  const mine = globalPolygon(pn),
-    perim = poly => poly.reduce((s, v, i) => s + pointDistance(v, poly[(i + 1) % poly.length]), 0);
-  let best = null;
-  for (const q of p.panels) {
-    if (q === pn || q.locked) continue;
-    const other = globalPolygon(q),
-      joined = mergeCells([mine, other]);
-    if (!joined || joined.length > 12 || !polygonIsValid(joined)) continue;
-    const shared = (perim(mine) + perim(other) - perim(joined)) / 2;
-    if (shared > 1 && (!best || shared > best.shared)) best = { q, joined, shared };
+    pn = p.panels.find(x => x.id === idA),
+    q = p.panels.find(x => x.id === idB);
+  state.mergePick = null;
+  if (!pn || !q || pn === q) return showToast("دو قاب متفاوت انتخاب کنید.");
+  if (pn.locked || q.locked) return showToast("یکی از دو قاب قفل است؛ اول قفلش را باز کنید.");
+  const joined = mergeCandidate(pn, q);
+  if (!joined) {
+    renderAll();
+    return showToast("این دو قاب ضلع مشترک ندارند یا شکل یکی‌شده‌شان مجاز نیست؛ دو قابِ کنار هم را انتخاب کنید.");
   }
-  if (!best) return showToast("قاب آزادِ هم‌مرزی پیدا نشد؛ دو قاب باید یک ضلع مشترک داشته باشند.");
-  const n = fa(panelNumber(best.q.id, p));
-  if (pn.image && best.q.image && !(await ask(`قاب ${n} با این قاب یکی می‌شود و تصویر قاب ${n} برداشته می‌شود. ادامه می‌دهید؟`, { ok: "یکی شود", title: "یکی‌کردن دو قاب" })))
+  const n = fa(panelNumber(q.id, p));
+  if (pn.image && q.image && !(await ask(`قاب ${n} با این قاب یکی می‌شود و تصویر قاب ${n} برداشته می‌شود. ادامه می‌دهید؟`, { ok: "یکی شود", title: "یکی‌کردن دو قاب" })))
     return;
   remember();
-  applyGlobalPolygon(pn, best.joined);
+  applyGlobalPolygon(pn, joined);
   pn.fitBasePoly = null;
-  if (!pn.image) pn.image = best.q.image;
-  p.panels.splice(p.panels.indexOf(best.q), 1);
-  p.panels.forEach(q => delete q.order);
+  if (!pn.image) pn.image = q.image;
+  p.panels.splice(p.panels.indexOf(q), 1);
+  if (p.numberSpots) delete p.numberSpots[q.id];
+  p.panels.forEach(x => delete x.order);
   p.targetCount = p.panels.length;
   p.isTiled = coverageOkay(p);
   p.boundaries = sharedEdges(p);
+  state.selectedPanelId = pn.id;
+  state.multi = [];
   renderAll();
-  showToast(`با قاب ${n} یکی شد.`, { undo: true });
+  showToast(`دو قاب یکی شدند.`, { undo: true });
 }
-
+async function mergeWithNeighbor() {
+  const pn = panel();
+  if (state.multi?.length === 2) return mergePanels(state.multi[0], state.multi[1]);
+  if (state.multi?.length > 2) return showToast("برای یکی‌کردن دقیقاً دو قاب را انتخاب کنید.");
+  if (!pn) return showToast("اول یک قاب را انتخاب کنید.");
+  if (pn.locked) return showToast("این قاب قفل است؛ اول قفلش را باز کنید.");
+  state.mergePick = pn.id;
+  renderAll();
+  showToast("حالا روی قاب کناری که می‌خواهید با این یکی شود بزنید (یا Ctrl+کلیک روی دو قاب). Esc برای لغو.", { sticky: true });
+}
 
 function togglePanelLock(id = null) {
   const p = page();
@@ -1834,7 +1910,7 @@ function togglePanelLock(id = null) {
   showToast(pn.locked ? "فقط همین قاب قفل شد؛ بقیهٔ قاب‌ها آزادند." : "قفل این قاب باز شد.");
 }
 function neighborsOf(p, anchor) {
-  const free = p.panels.filter(q => !q.locked && q !== anchor),
+  const free = p.panels.filter(q => !q.locked && q !== anchor && !isFloat(q)),
     a = polygonBounds(globalPolygon(anchor)),
     m = 6,
     near = free.filter(q => {

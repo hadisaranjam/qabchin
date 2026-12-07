@@ -8,13 +8,10 @@ function saveProject() {
       state.pages.findIndex(p => p.id === state.activePageId)
     ),
     assets = {};
-  state.pages.forEach(p =>
-    p.panels.forEach(pn => {
-      if (!pn.image) return;
-      if (!pn.image.assetId) pn.image.assetId = uid();
-      assets[pn.image.assetId] = pn.image.dataUrl;
-    })
-  );
+  for (const im of imagesOf(state.pages)) {
+    if (!im.assetId) im.assetId = uid();
+    assets[im.assetId] = im.dataUrl;
+  }
   downloadBlob(
     new Blob(
       [
@@ -24,6 +21,7 @@ function saveProject() {
             version: FORMAT_VERSION,
             appVersion: APP_VERSION,
             name: state.projectName,
+            mode: state.book?.mode || "comic",
             savedAt: new Date().toISOString(),
             activePage: idx,
             pages: state.pages,
@@ -104,6 +102,21 @@ function cleanPanel(raw, rep) {
     }
   }
   pn.image = cleanImage(raw.image, rep);
+  // v28 floating frame; `undefined` (older files) is decided by cleanPage from the overlap
+  if (typeof raw.float === "boolean") pn.float = raw.float;
+  else delete pn.float;
+  if (raw.floatBorder !== null && raw.floatBorder !== undefined && Number.isFinite(Number(raw.floatBorder))) pn.floatBorder = num(raw.floatBorder, 3, 0, 24);
+  if (HEX.test(raw.floatBorderColor || "")) pn.floatBorderColor = raw.floatBorderColor;
+  if (HEX.test(raw.fill || "")) pn.fill = raw.fill;
+  if (raw.floatShadow !== null && raw.floatShadow !== undefined && Number.isFinite(Number(raw.floatShadow))) pn.floatShadow = num(raw.floatShadow, 30, 0, 100);
+  if (raw.hidden === true) pn.hidden = true;
+  if (raw.unnumbered === true && raw.float === true) pn.unnumbered = true;
+  if (typeof raw.name === "string" && raw.name.trim()) pn.name = raw.name.trim().slice(0, 60);
+  if (Number.isFinite(Number(raw.opacity)) && raw.opacity !== null && Number(raw.opacity) < 100) pn.opacity = num(raw.opacity, 100, 5, 100);
+  if (pn.image && raw.image?.place && typeof raw.image.place === "object") {
+    const q = raw.image.place;
+    pn.image.place = { cx: num(q.cx, 0.5, -5, 6), cy: num(q.cy, 0.5, -5, 6), w: num(q.w, 1, 0.01, 50), h: num(q.h, 1, 0.01, 50) };
+  }
   return pn;
 }
 function cleanPage(old, rep) {
@@ -150,17 +163,128 @@ function cleanPage(old, rep) {
     list = list.slice(0, MAX_PANELS);
   }
   p.panels = list.map(x => cleanPanel(x, rep)).filter(Boolean);
+  markFloating(p);
+  // v27 page content: layers, background, sticky notes and dragged frame-number positions
+  p.layers = (Array.isArray(src.layers) ? src.layers.slice(0, 200) : []).map(x => cleanLayer(x, rep)).filter(Boolean);
+  // v29: a floating picture is a floating frame without a border; old picture layers become exactly that
+  p.layers = p.layers.map(l => (l.kind === "image" ? imageLayerToFrame(p, l) : l)).filter(Boolean);
+  syncFrameRefs(p);
+  p.fonts = cleanFonts(src.fonts);
+  p.background = cleanBackground(src.background, rep);
+  p.notes = (Array.isArray(src.notes) ? src.notes.slice(0, 200) : [])
+    .filter(n => n && typeof n === "object")
+    .map(n => ({
+      id: typeof n.id === "string" && n.id ? n.id.slice(0, 64) : uid(),
+      x: num(n.x, 50, 0, 100),
+      y: num(n.y, 50, 0, 100),
+      text: String(n.text || "").slice(0, 1000),
+      color: HEX.test(n.color) ? n.color : "#ffe58a",
+      done: !!n.done,
+      at: typeof n.at === "string" ? n.at.slice(0, 40) : ""
+    }));
+  p.numberSpots = {};
+  if (src.numberSpots && typeof src.numberSpots === "object")
+    for (const pn of p.panels) {
+      const v = src.numberSpots[pn.id];
+      if (v && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y))) p.numberSpots[pn.id] = { x: num(v.x, 50, 0, 100), y: num(v.y, 50, 0, 100) };
+    }
   if (!p.panels.every(q => Number.isFinite(q.order))) p.panels.forEach(q => delete q.order);
   p.boundaries = sharedEdges(p);
   p.isTiled = coverageOkay(p);
   return p;
+}
+// Files from before v28 have no `float` flag. A frame that lies over frames drawn before it was meant to sit on
+// top of them (it could only get there with the magnet off), so it becomes a floating frame.
+function markFloating(p) {
+  const solid = [];
+  for (const q of drawOrder({ ...p, panels: p.panels.map(x => (typeof x.float === "boolean" ? x : { ...x, float: false })) })) {
+    const pn = p.panels.find(x => x.id === q.id);
+    if (typeof pn.float !== "boolean") {
+      const poly = globalPolygon(pn);
+      pn.float = solid.some(o => intersectionArea(poly, globalPolygon(o)) > 1);
+    }
+    if (!pn.float) solid.push(pn);
+  }
+}
+// Clips a polygon (page percent) to the page, Sutherland–Hodgman against the four page edges.
+function clipToPage(poly) {
+  let out = poly;
+  const edges = [
+    [v => v[0] >= 0, (a, b) => a[0] / (a[0] - b[0])],
+    [v => v[0] <= 100, (a, b) => (a[0] - 100) / (a[0] - b[0])],
+    [v => v[1] >= 0, (a, b) => a[1] / (a[1] - b[1])],
+    [v => v[1] <= 100, (a, b) => (a[1] - 100) / (a[1] - b[1])]
+  ];
+  for (const [inside, cut] of edges) {
+    const src = out;
+    out = [];
+    src.forEach((a, i) => {
+      const b = src[(i + 1) % src.length],
+        ia = inside(a),
+        ib = inside(b);
+      if (ia) out.push(a);
+      if (ia !== ib) {
+        const t = cut(a, b);
+        out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+    });
+    if (!out.length) return out;
+  }
+  return out;
+}
+// An old picture layer becomes a floating frame in the same spot of the stack, with no border or shadow.
+// The frame takes the visible part of the picture (rotated outline, clipped to the page); the picture keeps its
+// exact size, place, turn and mirror through image.place, so nothing moves on screen or in print.
+function imageLayerToFrame(p, l) {
+  if (p.panels.length >= MAX_PANELS) return null;
+  const pr = PAGE_PRESETS[p.preset] || PAGE_PRESETS.vaziri,
+    W = pr.width,
+    H = pr.height,
+    cx = l.x + l.w / 2,
+    cy = l.y + l.h / 2,
+    a = (l.rot * Math.PI) / 180,
+    corners = [
+      [l.x, l.y],
+      [l.x + l.w, l.y],
+      [l.x + l.w, l.y + l.h],
+      [l.x, l.y + l.h]
+    ].map(([x, y]) => {
+      const dx = ((x - cx) / 100) * W,
+        dy = ((y - cy) / 100) * H;
+      return [cx + ((dx * Math.cos(a) - dy * Math.sin(a)) / W) * 100, cy + ((dx * Math.sin(a) + dy * Math.cos(a)) / H) * 100];
+    }),
+    poly = clipToPage(corners);
+  if (poly.length < 3) return null;
+  const xs = poly.map(v => v[0]),
+    ys = poly.map(v => v[1]),
+    bx = Math.min(...xs),
+    by = Math.min(...ys),
+    bw = Math.max(...xs) - bx,
+    bh = Math.max(...ys) - by;
+  if (bw < 0.5 || bh < 0.5) return null;
+  const pn = newPanel(bx, by, bw, bh, "rect", { ...l.image, fit: "stretch", zoom: 100, panX: 50, panY: 50, panMode: "auto", rotation: l.rot, flipX: !!l.image.flipX, flipY: !!l.image.flipY });
+  const exact = !l.rot && Math.abs(bx - l.x) < 1e-6 && Math.abs(by - l.y) < 1e-6 && Math.abs(bw - l.w) < 1e-6 && Math.abs(bh - l.h) < 1e-6;
+  if (!exact) {
+    pn.customPoly = poly.map(([x, y]) => [clamp((x - bx) / bw, 0, 1), clamp((y - by) / bh, 0, 1)]);
+    pn.image.place = { cx: (cx - bx) / bw, cy: (cy - by) / bh, w: l.w / bw, h: l.h / bh };
+  }
+  pn.float = true;
+  pn.floatBorder = 0;
+  pn.floatShadow = 0;
+  pn.unnumbered = true;
+  if (l.opacity < 100) pn.opacity = l.opacity;
+  if (l.locked) pn.locked = true;
+  if (l.hidden) pn.hidden = true;
+  pn.name = l.name;
+  p.panels.push(pn);
+  return { kind: "frame", id: pn.id, below: !!l.below };
 }
 function loadReport(rep) {
   const bits = [];
   if (rep.newer) bits.push("فایل از نسخهٔ جدیدتری ساخته شده و بعضی تنظیمات نادیده ماند");
   if (rep.droppedImages) bits.push(`${fa(rep.droppedImages)} تصویر نامعتبر کنار گذاشته شد`);
   if (rep.droppedPanels) bits.push(`${fa(rep.droppedPanels)} قاب نامعتبر حذف شد`);
-  if (rep.trimmedPanels) bits.push(`${fa(rep.trimmedPanels)} قاب بیش از سقف ۶ تا کنار گذاشته شد`);
+  if (rep.trimmedPanels) bits.push(`${fa(rep.trimmedPanels)} قاب بیش از سقف فنی ۶۰ تا کنار گذاشته شد`);
   if (rep.resetShapes) bits.push(`شکل ${fa(rep.resetShapes)} قاب نامعتبر به مستطیل برگشت`);
   return bits;
 }
@@ -197,16 +321,20 @@ async function openProject(file) {
   try {
     // format 10 keeps each image once in `assets`
     if (v.assets && typeof v.assets === "object")
-      for (const pg of v.pages)
-        for (const pn of Array.isArray(pg?.panels) ? pg.panels : []) {
-          const im = pn?.image;
-          if (im && typeof im === "object" && typeof im.dataUrl !== "string" && typeof im.assetId === "string" && Object.hasOwn(v.assets, im.assetId))
-            im.dataUrl = v.assets[im.assetId];
-        }
+      for (const im of rawImagesOf(v.pages))
+        if (typeof im.dataUrl !== "string" && typeof im.assetId === "string" && Object.hasOwn(v.assets, im.assetId)) im.dataUrl = v.assets[im.assetId];
     const rep = newRep(v),
       pages = v.pages.map(x => cleanPage(x, rep)),
       at = Math.round(num(v.activePage, 0, 0, pages.length - 1)),
       bits = loadReport(rep);
+    // v27: a project file always opens as a new book in the library, so nothing already there is replaced
+    if (Lib.ok && state.profile) {
+      const name = (typeof v.name === "string" && v.name.trim() ? v.name.trim() : file.name.replace(/\.json$/i, "")).slice(0, 60);
+      const book = await Lib.createBook({ name, mode: MODE_KEYS.includes(v.mode) ? v.mode : "comic", pages, activeIndex: at });
+      await openBook(book.id);
+      showToast(bits.length ? `فایل به‌صورت کتاب تازهٔ «${name}» به کتابخانه آمد. ${bits.join("؛ ")}.` : `فایل به‌صورت کتاب تازهٔ «${name}» به کتابخانه آمد.`);
+      return;
+    }
     if (hasContent() && !(await ask("کتاب فعلی با این فایل جایگزین شود؟ با «واگرد» برمی‌گردد.", { ok: "بازکردن فایل", title: "بازکردن پروژه" })))
       return;
     remember();
@@ -253,235 +381,6 @@ function ask(message, { ok = "تأیید", cancel = "انصراف", danger = fal
     d.showModal();
     cb.focus();
   });
-}
-// Automatic local backup in IndexedDB: geometry in one record, every image stored once as its own asset.
-const Store = {
-  ok: true,
-  saved: new Set(),
-  lastJson: null,
-  db: null,
-  open() {
-    return (
-      this.db ||
-      (this.db = new Promise((res, rej) => {
-        try {
-          const r = indexedDB.open("comic-page-studio", 1);
-          r.onupgradeneeded = () => {
-            r.result.createObjectStore("meta");
-            r.result.createObjectStore("assets");
-          };
-          r.onsuccess = () => res(r.result);
-          r.onerror = () => rej(r.error);
-          r.onblocked = () => rej(new Error("blocked"));
-        } catch (e) {
-          rej(e);
-        }
-      }).catch(e => {
-        this.ok = false;
-        throw e;
-      }))
-    );
-  },
-  async run(store, mode, fn) {
-    const d = await this.open();
-    return new Promise((res, rej) => {
-      const t = d.transaction(store, mode),
-        r = fn(t.objectStore(store));
-      t.oncomplete = () => res(r?.result);
-      t.onerror = () => rej(t.error);
-      t.onabort = () => rej(t.error);
-    });
-  },
-  get(store, key) {
-    return this.run(store, "readonly", s => s.get(key));
-  },
-  put(store, key, val) {
-    return this.run(store, "readwrite", s => s.put(val, key));
-  },
-  del(store, key) {
-    return this.run(store, "readwrite", s => s.delete(key));
-  },
-  keys(store) {
-    return this.run(store, "readonly", s => s.getAllKeys());
-  },
-  async clearAll() {
-    await this.run("meta", "readwrite", s => s.clear());
-    await this.run("assets", "readwrite", s => s.clear());
-    this.saved.clear();
-    this.lastJson = null;
-  }
-};
-let autosaveEnabled = false,
-  autosaveTimer = 0,
-  autosaveBusy = false,
-  autosaveAgain = false;
-const hasContent = () => state.pages.length > 1 || state.pages.some(p => p.panels.length);
-function needsUnloadWarning() {
-  return autosaveEnabled && hasContent() && (!Store.ok || !!autosaveTimer || autosaveBusy);
-}
-function setSaveChip(kind, when) {
-  const chip = $("#saveChip");
-  if (!chip) return;
-  chip.dataset.state = kind;
-  const time = new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit" }).format(when || new Date());
-  const [text, tip] = {
-    saved: [`ذخیره شد · ${time}`, "کار شما خودکار در همین مرورگر ذخیره شد."],
-    saving: ["در حال ذخیره…", "ذخیرهٔ خودکار در جریان است."],
-    error: ["ذخیرهٔ خودکار متوقف شد", "ذخیرهٔ خودکار ناموفق بود؛ با «ذخیره» فایل پروژه بگیرید."],
-    off: ["ذخیرهٔ خودکار خاموش", "این مرورگر اجازهٔ ذخیرهٔ خودکار نمی‌دهد (مثلاً حالت خصوصی)؛ با «ذخیره» فایل پروژه بگیرید."],
-    idle: ["ذخیرهٔ خودکار روشن", "هر تغییر خودکار در همین مرورگر ذخیره می‌شود."]
-  }[kind] || ["", ""];
-  chip.textContent = text;
-  chip.title = tip;
-}
-function scheduleAutosave() {
-  window.dispatchEvent(new CustomEvent("qabchin:change"));
-  if (!autosaveEnabled || !Store.ok) return;
-  clearTimeout(autosaveTimer);
-  autosaveTimer = setTimeout(() => {
-    autosaveTimer = 0;
-    autosaveNow();
-  }, 1200);
-}
-async function autosaveNow() {
-  if (!autosaveEnabled || !Store.ok) return;
-  if (autosaveBusy) {
-    autosaveAgain = true;
-    return;
-  }
-  autosaveBusy = true;
-  try {
-    setSaveChip("saving");
-    const used = new Set(),
-      fresh = [];
-    state.pages.forEach(p =>
-      p.panels.forEach(pn => {
-        const im = pn.image;
-        if (!im) return;
-        if (!im.assetId) im.assetId = uid();
-        used.add(im.assetId);
-        if (!Store.saved.has(im.assetId) && !fresh.some(x => x[0] === im.assetId))
-          fresh.push([im.assetId, im.dataUrl]);
-      })
-    );
-    for (const [id, url] of fresh) {
-      await Store.put("assets", id, url);
-      Store.saved.add(id);
-    }
-    const pages = JSON.parse(JSON.stringify(state.pages, (k, v) => (k === "dataUrl" ? undefined : v))),
-      json = JSON.stringify({ pages, name: state.projectName, activePageId: state.activePageId });
-    if (json !== Store.lastJson) {
-      await Store.put("meta", "project", {
-        app: "comic-page-studio",
-        version: FORMAT_VERSION,
-        name: state.projectName,
-        savedAt: new Date().toISOString(),
-        activeIndex: Math.max(
-          0,
-          state.pages.findIndex(p => p.id === state.activePageId)
-        ),
-        pages
-      });
-      Store.lastJson = json;
-    }
-    for (const k of await Store.keys("assets"))
-      if (!used.has(k)) {
-        await Store.del("assets", k);
-        Store.saved.delete(k);
-      }
-    setSaveChip("saved", new Date());
-  } catch (e) {
-    Store.ok = false;
-    setSaveChip("error");
-    showToast(
-      e?.name === "QuotaExceededError"
-        ? "فضای ذخیرهٔ مرورگر پر است و ذخیرهٔ خودکار متوقف شد. با «ذخیره» فایل پروژه بگیرید."
-        : "ذخیرهٔ خودکار در این مرورگر ممکن نشد. با «ذخیره» فایل پروژه بگیرید."
-    );
-  } finally {
-    autosaveBusy = false;
-    if (autosaveAgain) {
-      autosaveAgain = false;
-      scheduleAutosave();
-    }
-  }
-}
-async function restoreOffer() {
-  let meta = null;
-  try {
-    meta = await Store.get("meta", "project");
-  } catch {}
-  if (!Store.ok) {
-    setSaveChip("off");
-    autosaveEnabled = true;
-    return;
-  }
-  const has = meta && Array.isArray(meta.pages) && meta.pages.some(p => p && p.panels?.length);
-  if (!has) {
-    autosaveEnabled = true;
-    setSaveChip("idle");
-    return;
-  }
-  let when = "";
-  try {
-    when = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-      dateStyle: "medium",
-      timeStyle: "short"
-    }).format(new Date(meta.savedAt));
-  } catch {}
-  $("#restoreInfo").textContent =
-    `${fa(meta.pages.length)} صفحه · ${fa(meta.pages.reduce((n, p) => n + (p.panels?.length || 0), 0))} قاب · آخرین ذخیره: ${when}`;
-  const d = $("#restorePrompt"),
-    yes = await new Promise(res => {
-      $("#restoreYes").onclick = () => {
-        d.close();
-        res(true);
-      };
-      $("#restoreNo").onclick = () => {
-        d.close();
-        res(false);
-      };
-      d.oncancel = e => e.preventDefault();
-      d.showModal();
-      $("#restoreYes").focus();
-    });
-  // "Start fresh" deletes the stored work for good, so it is confirmed; declining restores it instead.
-  const keep =
-    yes ||
-    !(await ask("کار قبلی از این مرورگر پاک می‌شود و برنمی‌گردد. پاک شود؟", { ok: "پاک شود", cancel: "بازیابی شود", danger: true, title: "شروع تازه" }));
-  if (keep) {
-    try {
-      const rep = newRep(meta);
-      for (const p of meta.pages)
-        for (const pn of p.panels || [])
-          if (pn?.image?.assetId) {
-            const url = await Store.get("assets", pn.image.assetId);
-            if (url) pn.image.dataUrl = url;
-          }
-      const pages = meta.pages.map(x => cleanPage(x, rep)),
-        at = Math.round(num(meta.activeIndex, 0, 0, pages.length - 1));
-      state.pages = pages;
-      state.projectName = typeof meta.name === "string" ? meta.name.slice(0, 60) : "";
-      state.activePageId = pages[at].id;
-      state.selectedPanelId = null;
-      state.selectedVertex = null;
-      state.past = [];
-      state.future = [];
-      pages.forEach(p => p.panels.forEach(pn => pn.image && Store.saved.add(pn.image.assetId)));
-      renderAll();
-      const bits = loadReport(rep);
-      showToast(bits.length ? `کار قبلی بازیابی شد. ${bits.join("؛ ")}.` : "کار قبلی بازیابی شد.");
-    } catch {
-      showToast("بازیابی ممکن نشد؛ پروژهٔ تازه باز است.");
-    }
-  } else {
-    try {
-      await Store.clearAll();
-    } catch {}
-  }
-  autosaveEnabled = true;
-  setSaveChip(Store.ok ? "idle" : "off");
-  scheduleAutosave();
 }
 let toastTimer;
 // Messages appear in the stage bar. Long ones stay longer; `undo` adds an undo button; `sticky` keeps the

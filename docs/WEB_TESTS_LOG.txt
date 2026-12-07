@@ -1,0 +1,15 @@
+
+Running 7 tests using 1 worker
+
+[1/7] [chromium] › tests/browser/web.spec.cjs:56:1 › library: books survive a reload; a version-27 project file comes in as a new book; no CSP problem
+[2/7] [chromium] › tests/browser/web.spec.cjs:75:1 › offline: the installed shell opens without a network and the books are still there
+[3/7] [chromium] › tests/browser/web.spec.cjs:93:1 › books kept by the version-27 web app move into the library once, untouched at the source
+[4/7] [chromium] › tests/browser/web.spec.cjs:113:1 › GitHub: two devices share a book with its picture; simultaneous edits keep both versions
+[5/7] [chromium] › tests/browser/web.spec.cjs:164:1 › GitHub: a remembered key is stored only encrypted and opens again with its password
+[6/7] [chromium] › tests/browser/web.spec.cjs:188:1 › GitHub: a broad key or a public repository is refused before anything is uploaded
+[7/7] [chromium] › tests/browser/web.spec.cjs:204:1 › layout: library and GitHub dialogs fit phone, tablet and desktop; screenshots
+  7 passed (29.1s)
+# tests 13
+# suites 0
+# pass 13
+# fail 0

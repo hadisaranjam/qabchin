@@ -1,0 +1,78 @@
+PASS welcome: first run asks for a name, makes a local account and a comic book {"dialogs":[],"ver":"۳۰","purpose":"کمیک"}
+PASS boot: no errors, Khamenei.ir 400/700/900 loaded, no restore prompt on empty profile, no network {"reg":true,"bold":true,"black":true,"fam":"\"Khamenei.ir\"","dlg":false,"dir":"rtl"}
+PASS empty state invites action: quick layout builds 4 frames and moves to step 2 
+PASS batch images fill empty frames in reading order 
+PASS undo: slider keyboard edit = ONE undo step; redo restores {"before":"3","mid":"0"}
+PASS undo: colour picker changes are undoable 
+PASS Ctrl+Z inside a number field does NOT undo the whole project 
+PASS magnet: Alt does not allow overlap (drag one frame over another) 
+PASS one frame drag = one undo step 
+PASS rejected or clamped nudge leaves NO empty undo step (bug fixed in v25) {"wasDisabled":false,"pastLen":0}
+PASS magnet: switching on never asks and never changes the layout; overlaps are shown; "fix overlaps" separates them after a preview 
+PASS confirm dialog: delete frame — cancel keeps, confirm removes; Escape inside dialog keeps selection 
+PASS Ctrl+Z is ignored while a dialog is open 
+PASS template with more images than frames asks first; cancel keeps images; undo restores 
+PASS vertex: add via button, remove via double-tap on the yellow point; undo {"n0":4,"n1":5}
+PASS numeric size edit keeps a custom (diagonal) shape {"before":"polygon(0% 100%, 0% 0%, 100% 50%)","after":"polygon(0% 100%, 0% 0%, 100% 50%)"}
+PASS frame info uses Persian digits only (no Latin digits in visible UI text) "قاب ۲، ۱٬۶۳۵×۸۸۵ پیکسل، ۱۳٫۸×۷٫۵ سانتی‌متر"
+PASS zoom: fit fills the stage; buttons, keys and ctrl+wheel change size {"fit":428,"w3":439}
+PASS guides toggle (G) shows editor-only thirds grid and is remembered 
+PASS pages: add, move, duplicate, delete (with confirm) 
+PASS drop an image file onto a frame 
+PASS unsupported file (HEIC) and extra files are reported, not dropped silently (bug fixed in v25) "۲ تصویر به ترتیب خوانش در قاب‌ها نشست. ۲ تصویر قاب خالی نداشت و اضافه نشد."
+PASS changing the layout keeps images in Persian reading order (bug fixed in v25) ["p2.jpg","p3.jpg","drop.png","بدون تصویر"]
+PASS Persian file name imports fine 
+PASS large photo (8000×5000) is downscaled to ≤7200 on import (enough for A4 at 600 dpi) 7200
+PASS large transparent WebP keeps transparency after downscale (was turned into black JPEG) {"mime":"image/webp","cornerAlpha":0,"max":7200}
+PASS transparent PNG: preview and export both show the paper colour under the image [246,242,232,255]
+PASS EXIF-rotated JPEG shows upright and exports the same way {"w":600,"h":1200}
+PASS Safari fallback: pixel colour-look path matches ctx.filter path 0.542
+PASS autosave: chip shows saved; reload reopens the same book exactly, without any question {"shells":4,"imgs":4,"pages":2}
+PASS closing the tab right after a change (before autosave) loses nothing — frames and a new picture come back {"shells":3,"imgs":1,"pages":3}
+PASS library: a new book is separate; switching back brings the first book back exactly; versions are kept {"cards":2,"versions":1}
+PASS save project → JSON valid (format 13) with Jalali name; opening it makes a new book in the library "برای فایل-1405-09-16.json"
+PASS hostile, broken, foreign and old-format (v3) project files are handled with clear messages 
+PASS export PNG: real size, 300 dpi metadata {"w":1949,"h":2776}
+PASS export PDF (current page, via blob) and ZIP (book); status shown in dialog 
+PASS preview vs export: pixel comparison of the page (editor overlays hidden) {"mean":2.44,"bigShare":0.0119}
+PASS v26 magnet: a frame dragged into its neighbour stops exactly at contact (no jump, no overlap) {"gapX":0,"gapY":-154.171875}
+PASS v26 magnet: arrow keys go up to the neighbour and say which frame is in the way (no refusal) ["چیدمان ساخته شد.","قاب ۱ سر راه است؛ این تغییر انجام نشد."]
+PASS v26 numeric field: committing the value already shown changes nothing and adds no undo step 
+PASS v26 shared border: dragging the edge between two frames moves both, in both directions, page stays covered; one undo [2,2,2,2]
+PASS v26 page-border edge can be pulled inwards; pushing it back snaps to the page edge 
+PASS v26 shared corner: dragging the centre corner of a 2×2 grid reshapes all four frames and keeps the page covered 
+PASS v26 Alt+drag edits only this frame (old behaviour on demand) 
+PASS v26 handles: two quick drags are NOT a double tap; a real double tap adds a point {"n0":4}
+PASS v26 handles sit exactly on the corners, are not clipped at the page edge, and never overlap on a small frame {"off":0,"same":3,"n":0,"h":31}
+PASS v26 invalid drag is explained: red outline while dragging and a message "ضلع‌های قاب روی هم می‌افتند."
+PASS v26 "fit edges": preview first, Esc cancels, Enter applies; closes the gap without adding points 
+PASS v26 "full puzzle": fills a deleted frame's space by growing neighbours, never adds a frame silently 
+PASS v26 "border variety": three strengths, "another" gives a different proposal, page stays covered 
+PASS v26 add frame: six frames in a row always find room (smaller if needed); a full page offers a split 
+PASS v26 layouts: the current count does nothing; a hand-edited layout is confirmed before it is replaced 
+PASS v26 regular grid is exactly regular; "hand-made" is not; "another version" changes it 
+PASS v26 split and merge: toolbar splits a frame in two; merge joins it back; both are one undo step each 
+PASS v26 borders: a frame standing alone gets an outline; the page border option draws the outer edge 2
+PASS v26 reading order: tap frames to set it by hand; "automatic" restores right-to-left 
+PASS v26 images: swap between frames; zoom slider has no dead zone; same picture is stored once 
+PASS v26 export: preflight lists empty frames, click jumps to the frame; file is named after the book; web size is 1080px wide 
+PASS v26 low-resolution picture is flagged on the frame and in preflight 
+PASS v26 keyboard: frames are reachable with Tab, Enter selects, Shift+arrow is a fine step, Ctrl+D duplicates, L locks 
+PASS v26 my layouts: save the page layout, it appears under "my layouts", apply it on a new page 
+PASS floating frame: sits on top of the others in preview and export, covers what is under it, can be styled [[255,0,0,255],[255,0,0,255],[255,0,0,255]]
+PASS v29 one frame kind: old picture layers open as floating frames in the stack; frames move in the layers step; font size stepper; preview; fold {"above":1,"below":1,"nums":0}
+PASS v30 tools: inline text on the balloon, Arabic letters fixed, find & replace, copy a layer to another page, page look for all, frame fill, preview grid true
+PASS a11y: every visible button has a name; no text smaller than .72rem; focus ring visible 
+PASS shortcuts dialog opens with ? and closes with Escape 
+PASS theme toggle persists across reload 
+PASS mobile 390×844: canvas on top, steps below, no horizontal scroll, touch targets ≥44px {"overflowX":0,"small":[],"stageTop":56,"stepsTop":772,"pageW":267,"pageH":380}
+PASS touch: first tap only selects (no move); second drag moves 
+PASS pinch: two fingers zoom the stage; a running drag is cancelled (no half-move left behind) {"w0":267,"w1":951}
+PASS very small screen 320×568 and landscape phone 844×390: no horizontal overflow {"320":{"ox":0,"page":208},"844":{"ox":0,"page":271}}
+PASS IndexedDB unavailable (private mode): app works, chip says autosave is off 
+PASS IndexedDB full (QuotaExceededError): user is told to save a file 
+PASS single-file build over file:// — boots offline, fonts embedded, layout + PNG export 
+
+JS / network errors: none
+
+74/74 passed

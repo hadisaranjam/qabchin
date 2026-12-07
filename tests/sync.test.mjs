@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GitHubSync,syncDecision,encodeJSON,decodeJSON,validateProject} from '../web/sync.mjs';
-import {createGitHubFixture,sampleDoc} from './github-fixture.mjs';
+import {createGitHubFixture,sampleDoc,bookDoc} from './github-fixture.mjs';
 const makeClient=f=>new GitHubSync({token:'test-only',fetcher:f.fetcher});
 test('Persian names and Unicode round-trip without loss',()=>{const doc=sampleDoc('کتاب 🖼️ یک');assert.deepEqual(decodeJSON(encodeJSON(doc)),doc);});
 test('private cloud: upload, list, download identical images and metadata',async()=>{
@@ -46,4 +46,25 @@ test('synchronization decision matrix preserves simultaneous edits and deletions
   assert.equal(syncDecision({revision:'b',syncedRevision:'a',remoteSha:'old'},'new'),'conflict');
   assert.equal(syncDecision({revision:'b',syncedRevision:'a',remoteSha:'old'},'old'),'push');
   assert.equal(syncDecision({revision:'a',syncedRevision:'a',remoteSha:'old'},'old'),'same');
+});
+test('version-30 books: many frames, image layers, backgrounds and SVG pictures round-trip',async()=>{
+  const f=createGitHubFixture(),a=makeClient(f),doc=bookDoc(),r=await a.push({id:'book-v30-one',doc,revision:'r1'});
+  assert.equal([...f.files.keys()].filter(k=>k.startsWith('assets/')).length,2,'each picture stored once');
+  assert.ok([...f.files.keys()].some(k=>/^assets\/[a-f0-9]{64}\.svg$/.test(k)));
+  assert.deepEqual(JSON.parse(JSON.stringify(await makeClient(f).pull(await a.getMeta('book-v30-one')))),doc);
+  const broken=bookDoc();delete broken.assets['image-two'];assert.throws(()=>validateProject(broken),e=>e.code==='invalid');
+  const tooMany=bookDoc();tooMany.pages[0].panels=Array.from({length:61},(_,i)=>({id:'x'+i}));assert.throws(()=>validateProject(tooMany));
+  assert.ok(r.sha);
+});
+test('removing a book needs its current version; history-safe and never blind',async()=>{
+  const f=createGitHubFixture(),a=makeClient(f),r=await a.push({id:'book-v30-two',doc:bookDoc(),revision:'r1'});
+  await assert.rejects(()=>a.remove('book-v30-two','stale-sha'),e=>e.code==='conflict');
+  assert.ok(await a.getMeta('book-v30-two'));
+  assert.equal(await a.remove('book-v30-two',r.sha),true);assert.equal(await a.getMeta('book-v30-two'),null);
+  assert.equal(await a.remove('book-v30-two',null),false);
+});
+test('a picture whose type does not match its stored name is refused',async()=>{
+  const f=createGitHubFixture(),a=makeClient(f),r=await a.push({id:'book-v30-three',doc:bookDoc(),revision:'r1'});
+  const doc=structuredClone(r.doc);const ref=Object.values(doc.assets).find(x=>x.mime==='image/svg+xml');ref.mime='image/png';
+  await assert.rejects(()=>a.pull({doc}),e=>e.code==='invalid');
 });

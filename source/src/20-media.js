@@ -5,6 +5,13 @@ function solveFocus(frame, drawn, focus) {
   return clamp(((frame / 2 - (drawn * focus) / 100) / travel) * 100, 0, 100);
 }
 function mediaPlacement(image, w, h) {
+  // a picture brought over from an old picture layer keeps its exact size and place inside its frame
+  if (image.place && image.fit === "stretch") {
+    const q = image.place,
+      drawW = q.w * w,
+      drawH = q.h * h;
+    return { drawW, drawH, panX: 50, panY: 50, x: q.cx * w - drawW / 2, y: q.cy * h - drawH / 2, rotation: clamp(Number(image.rotation) || 0, -180, 180), cover: false, spanX: w - drawW, spanY: h - drawH };
+  }
   let drawW, drawH;
   if (image.fit === "stretch") {
     drawW = w;

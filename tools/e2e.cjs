@@ -6,6 +6,8 @@
 // Persian download names need a UTF-8 locale in headless Chromium (a plain POSIX locale turns them into "download").
 process.env.LC_ALL = process.env.LC_ALL || 'C.UTF-8';
 const { chromium } = require('playwright');
+// PW_CHROMIUM: a browser already on this machine, when the installed Playwright expects another build.
+const LAUNCH = process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {};
 const fs = require('fs'), path = require('path'), os = require('os'), zlib = require('zlib');
 const S = path.resolve(process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'comic-e2e-')));
 const URL = process.argv[3] || 'http://127.0.0.1:8123/index.html';
@@ -24,9 +26,9 @@ const faNum = s => Number(String(s).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸
 async function makeFixtures(pg) {
   const specs = [
     ...[1, 2, 3, 4, 5, 6].map(i => ({ name: `p${i}.jpg`, w: [1600, 900, 1200, 2000, 800, 1500][i - 1], h: [1000, 1400, 1200, 1100, 1000, 900][i - 1], type: 'image/jpeg', seed: i })),
-    { name: 'big.jpg', w: 6000, h: 4000, type: 'image/jpeg', seed: 7 },
+    { name: 'big.jpg', w: 8000, h: 5000, type: 'image/jpeg', seed: 7 },
     { name: 'trans.png', w: 800, h: 600, type: 'image/png', alpha: true, seed: 8 },
-    { name: 'trans-big.webp', w: 5000, h: 3000, type: 'image/webp', alpha: true, seed: 9 },
+    { name: 'trans-big.webp', w: 8000, h: 4000, type: 'image/webp', alpha: true, seed: 9 },
     { name: 'exif-base.jpg', w: 1200, h: 600, type: 'image/jpeg', exifBase: true, seed: 10 }
   ];
   for (const s of specs) {
@@ -52,12 +54,12 @@ const IMG = n => path.join(F, typeof n === 'number' ? `p${n}.jpg` : n);
 function pngSize(file) { const b = fs.readFileSync(file); return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) }; }
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(LAUNCH);
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'comic-e2e-'));
-  const ctx = await chromium.launchPersistentContext(userData, { viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  const ctx = await chromium.launchPersistentContext(userData, { ...LAUNCH,  viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const pg = ctx.pages()[0] || await ctx.newPage(); pg.setDefaultTimeout(8000);
   const watch = (p, tag) => { p.on('pageerror', e => errs.push(`${tag} PAGEERR ${e.message}`)); p.on('console', m => { if (m.type() === 'error') errs.push(`${tag} CONSOLE ${m.text()}`); }); p.on('request', r => { const u = r.url(); if (!/^(data|blob|file):/.test(u) && !u.startsWith(URL.replace(/index\.html$/, ''))) errs.push(`${tag} NETWORK ${u}`); }); };
-  watch(pg, 'main');
+  watch(pg, 'main'); pg.on('dialog', d => (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {}));
   const shells = (p = pg) => p.evaluate(() => [...document.querySelectorAll('.frame-shell')].map(s => { const r = s.getBoundingClientRect(); return { id: s.dataset.panelId, x: r.x, y: r.y, w: r.width, h: r.height, sel: s.classList.contains('selected') } }));
   const msg = (p = pg) => p.evaluate(() => document.querySelector('#toastText').textContent);
   const imgs = (p = pg) => p.evaluate(() => document.querySelectorAll('.frame-shell img').length);
@@ -67,7 +69,11 @@ function pngSize(file) { const b = fs.readFileSync(file); return { w: b.readUInt
   const center = s => [s.x + s.w / 2, s.y + s.h / 2];
   const diag = (p = pg) => p.$eval('#diagChip', e => (e.hidden ? '' : e.textContent));
   const unfoldAll = () => pg.evaluate(() => document.querySelectorAll('.inspector details').forEach(d => (d.open = true)));
-  const fresh = async (quick = 'grid') => { await pg.keyboard.press('Escape'); await pg.click('#newProjectBtn'); await pg.click('#confirmOk', { timeout: 800 }).catch(() => {}); await pg.waitForTimeout(150); await pg.click(`[data-quick="${quick}"]`); await pg.waitForTimeout(180); await unfoldAll(); };
+  const skipTour = () => pg.evaluate(() => { const d = document.querySelector('#tourDialog'); if (d?.open) document.querySelector('#tourSkip').click(); });
+  const newBook = async (purpose = 'comic', name = '') => { await pg.click('#moreBtn'); await pg.click('#newProjectBtn'); await pg.waitForSelector('#newBookDialog[open]'); await pg.click(`[data-purpose="${purpose}"]`); if (name) await pg.fill('#newBookName', name); await pg.click('#newBookCreate'); await pg.waitForTimeout(500); await skipTour(); };
+  const enterApp = async (p = pg) => { await p.waitForSelector('#welcomeDialog[open]', { timeout: 6000 }); await p.fill('#welcomeName', 'آزمونگر'); await p.click('#welcomeLocal'); await p.waitForTimeout(500); if (await p.evaluate(() => document.querySelector('#libraryDialog').open)) { await p.click('#libNewBtn'); await p.click('[data-purpose="comic"]'); await p.click('#newBookCreate'); await p.waitForTimeout(500); } await p.evaluate(() => { const d = document.querySelector('#tourDialog'); if (d?.open) document.querySelector('#tourSkip').click(); }); };
+  const mergeTouching = async () => { const s = await shells(); let best = null; for (const a of s) for (const b of s) { if (a === b) continue; const vx = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), vy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y); const horiz = Math.abs(a.y + a.h - b.y) < 8 && vx > 20 && Math.abs(a.w - b.w) < 3, vert = Math.abs(a.x + a.w - b.x) < 8 && vy > 20 && Math.abs(a.h - b.h) < 3; if ((horiz || vert) && (!best || Math.max(vx, vy) > best.len)) best = { a, b, len: Math.max(vx, vy) }; } ok(best, 'two touching frames'); await pg.keyboard.press('Escape'); await pg.mouse.click(...center(best.a)); await pg.waitForTimeout(80); await pg.keyboard.down('Control'); await pg.mouse.click(...center(best.b)); await pg.keyboard.up('Control'); await pg.waitForTimeout(120); await pg.click('#mergeFrameBtn'); await pg.waitForTimeout(200); };
+  const fresh = async (quick = 'grid') => { await pg.keyboard.press('Escape'); await newBook('comic'); await pg.waitForTimeout(150); await pg.click(`[data-quick="${quick}"]`); await pg.waitForTimeout(180); await unfoldAll(); };
   const handles = sel => pg.$$eval('#handlesLayer ' + sel, e => e.map(x => { const r = x.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }));
   const pageBox = () => pg.$eval('#comicPage', e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
   const onBorder = (pt, b) => pt[0] - b.x < 3 || b.x + b.w - pt[0] < 3 || pt[1] - b.y < 3 || b.y + b.h - pt[1] < 3;
@@ -82,11 +88,12 @@ function pngSize(file) { const b = fs.readFileSync(file); return { w: b.readUInt
 
   await pg.goto(URL); await pg.waitForTimeout(700);
   await makeFixtures(pg);
+  await step('welcome: first run asks for a name, makes a local account and a comic book', async () => { await enterApp(); const st = await pg.evaluate(() => ({ dialogs: [...document.querySelectorAll('dialog[open]')].map(d => d.id), ver: document.querySelector('#versionChip')?.textContent, purpose: document.querySelector('#purposeChip')?.textContent })); eq(st.dialogs, [], 'no dialog left open'); ok(/۳۰/.test(st.ver), 'version ' + st.ver); return st; });
 
   // ════════ پایه
   await step('boot: no errors, Khamenei.ir 400/700/900 loaded, no restore prompt on empty profile, no network', async () => {
-    const f = await pg.evaluate(async () => { await document.fonts.ready; return { reg: document.fonts.check('16px "Khamenei.ir"'), bold: document.fonts.check('700 16px "Khamenei.ir"'), black: document.fonts.check('900 16px "Khamenei.ir"'), fam: getComputedStyle(document.body).fontFamily.split(',')[0], dlg: document.querySelector('#restorePrompt').open, dir: document.documentElement.dir }; });
-    ok(f.reg && f.bold && f.black, 'font faces'); eq(f.dlg, false, 'restore dialog open'); ok(/Khamenei/.test(f.fam), f.fam); eq(f.dir, 'rtl'); return f;
+    const f = await pg.evaluate(async () => { await document.fonts.ready; return { reg: document.fonts.check('16px "Khamenei.ir"'), bold: document.fonts.check('700 16px "Khamenei.ir"'), black: document.fonts.check('900 16px "Khamenei.ir"'), fam: getComputedStyle(document.body).fontFamily.split(',')[0], dlg: !!document.querySelector('dialog[open]'), dir: document.documentElement.dir }; });
+    ok(f.reg && f.bold && f.black, 'font faces'); eq(f.dlg, false, 'a dialog is open'); ok(/Khamenei/.test(f.fam), f.fam); eq(f.dir, 'rtl'); return f;
   });
   await step('empty state invites action: quick layout builds 4 frames and moves to step 2', async () => {
     ok(await pg.isVisible('#emptyState'), 'empty state visible'); await pg.click('[data-quick="grid"]'); await pg.waitForTimeout(150);
@@ -141,6 +148,8 @@ function pngSize(file) { const b = fs.readFileSync(file); return { w: b.readUInt
     for (const sz of ['landscape', 'square']) { await pg.click(`[data-add-shape="rect"][data-size="${sz}"]`); await pg.waitForTimeout(150); if (await pg.evaluate(() => document.querySelector('#expandPrompt').open)) await pg.click('[data-expand="none"]'); }
     await pg.click('.switch:has(#magnetToggle)'); await pg.waitForTimeout(100); eq(await pg.isChecked('#magnetToggle'), false);
     await selectFrame(1); let s = await shells(); await pg.mouse.move(...center(s[1])); await pg.mouse.down(); await pg.mouse.move(...center(s[0]), { steps: 10 }); await pg.mouse.up(); await pg.waitForTimeout(120);
+    ok(await pg.evaluate(() => document.querySelectorAll('#floatLayer .frame-shell').length === 1), 'dropped over a frame with the magnet off → floating'); ok(await pg.isChecked('#floatToggle'), 'float switch on');
+    await pg.click('.switch:has(#floatToggle)'); await pg.waitForTimeout(120); eq(await pg.evaluate(() => document.querySelectorAll('#floatLayer .frame-shell').length), 0, 'unfloated (allowed while the magnet is off)');
     s = await shells(); ok(overlap(s[0], s[1]) > 100, 'overlap with magnet off'); const before = JSON.stringify(s.map(x => [x.x, x.y, x.w, x.h]));
     for (let i = 0; i < 3; i++) { await pg.click('.switch:has(#magnetToggle)'); await pg.waitForTimeout(120); } // on, off, on
     eq(await pg.evaluate(() => document.querySelector('#confirmDialog').open), false, 'no dialog'); eq(await pg.isChecked('#magnetToggle'), true);
@@ -215,14 +224,14 @@ function pngSize(file) { const b = fs.readFileSync(file); return { w: b.readUInt
     await layout(4, 'grid', 'classic'); await pg.click('[data-count="4"]').catch(() => {}); await tab('image'); await pg.click('#imagePanelPicker button:nth-child(4)');
     await pg.setInputFiles('#selectedImageInput', { name: 'عکس فارسی ۱.jpg', mimeType: 'image/jpeg', buffer: fs.readFileSync(IMG(1)) }); await pg.waitForTimeout(600); ok(/عکس فارسی/.test(await pg.textContent('#selectedFileName')), await pg.textContent('#selectedFileName'));
   });
-  await step('large photo (6000×4000) is downscaled to ≤4096 on import', async () => {
+  await step('large photo (8000×5000) is downscaled to ≤7200 on import (enough for A4 at 600 dpi)', async () => {
     await pg.click('#imagePanelPicker button:nth-child(1)'); await pg.setInputFiles('#selectedImageInput', IMG('big.jpg')); await pg.waitForFunction(() => /big\.jpg/.test(document.querySelector('#selectedFileName').textContent), null, { timeout: 30000 }); await pg.waitForTimeout(300);
-    const nw = await pg.evaluate(() => { const i = document.querySelector('.frame-shell.selected img'); return i ? Math.max(i.naturalWidth, i.naturalHeight) : 0 }); ok(nw > 0 && nw <= 4096, 'max side ' + nw); ok(/کوچک شد/.test(await msg())); return nw;
+    const nw = await pg.evaluate(() => { const i = document.querySelector('.frame-shell.selected img'); return i ? Math.max(i.naturalWidth, i.naturalHeight) : 0 }); ok(nw > 0 && nw <= 7200 && nw >= 7000, 'max side ' + nw); ok(/کوچک شد/.test(await msg())); return nw;
   });
   await step('large transparent WebP keeps transparency after downscale (was turned into black JPEG)', async () => {
     await pg.click('#imagePanelPicker button:nth-child(2)'); await pg.setInputFiles('#selectedImageInput', IMG('trans-big.webp')); await pg.waitForFunction(() => /trans-big/.test(document.querySelector('#selectedFileName').textContent), null, { timeout: 30000 }); await pg.waitForTimeout(300);
     const r = await pg.evaluate(async () => { const i = document.querySelector('.frame-shell.selected img'); const c = document.createElement('canvas'); c.width = 50; c.height = 30; const g = c.getContext('2d'); g.drawImage(i, 0, 0, 50, 30); return { mime: i.src.slice(5, 15), cornerAlpha: g.getImageData(1, 1, 1, 1).data[3], max: Math.max(i.naturalWidth, i.naturalHeight) }; });
-    ok(!/jpeg/.test(r.mime), 'stored as ' + r.mime); eq(r.cornerAlpha, 0, 'corner stays transparent'); ok(r.max <= 4096); return r;
+    ok(!/jpeg/.test(r.mime), 'stored as ' + r.mime); eq(r.cornerAlpha, 0, 'corner stays transparent'); ok(r.max <= 7200); return r;
   });
   await step('transparent PNG: preview and export both show the paper colour under the image', async () => {
     await pg.click('#imagePanelPicker button:nth-child(3)'); await pg.setInputFiles('#selectedImageInput', IMG('trans.png')); await pg.waitForTimeout(700);
@@ -244,37 +253,46 @@ function pngSize(file) { const b = fs.readFileSync(file); return { w: b.readUInt
     ok(diff < 3, 'mean abs diff ' + diff); await pg.selectOption('#lookPreset', 'original'); return +diff.toFixed(3);
   });
   // ════════ ذخیره، بازکردن، بازیابی
-  await step('autosave: chip shows saved, reload offers restore, restore brings back frames and images', async () => {
-    await pg.waitForTimeout(2600); eq(await pg.$eval('#saveChip', e => e.dataset.state), 'saved');
+  await step('autosave: chip shows saved; reload reopens the same book exactly, without any question', async () => {
+    await pg.waitForTimeout(2600); ok(/saved|synced/.test(await pg.$eval('#saveChip', e => e.dataset.state)), 'chip');
     const before = { shells: (await shells()).length, imgs: await imgs(), pages: await pg.$$eval('.page-card', e => e.length) };
-    await pg.reload(); await pg.waitForSelector('#restorePrompt[open]', { timeout: 6000 }); ok(/صفحه/.test(await pg.textContent('#restoreInfo'))); await pg.click('#restoreYes'); await pg.waitForTimeout(800);
+    await pg.reload(); await pg.waitForTimeout(1500); await skipTour(); eq(await pg.evaluate(() => [...document.querySelectorAll('dialog[open]')].map(d => d.id)), [], 'no dialog');
     eq({ shells: (await shells()).length, imgs: await imgs(), pages: await pg.$$eval('.page-card', e => e.length) }, before); return before;
   });
-  await step('autosave: "start fresh" clears the backup', async () => {
-    await pg.waitForTimeout(1600); await pg.reload(); await pg.waitForSelector('#restorePrompt[open]'); await pg.click('#restoreNo'); await pg.waitForSelector('#confirmDialog[open]'); ok(/برنمی‌گردد/.test(await pg.textContent('#confirmMessage'))); await pg.click('#confirmOk'); await pg.waitForTimeout(500); eq((await shells()).length, 0); await pg.waitForTimeout(1600);
-    await pg.reload(); await pg.waitForTimeout(900); eq(await pg.evaluate(() => document.querySelector('#restorePrompt').open), false);
+  await step('closing the tab right after a change (before autosave) loses nothing — frames and a new picture come back', async () => {
+    await pg.click('#addPageBtn'); await layout(3, 'header', 'classic'); await tab('image'); await pg.setInputFiles('#batchImageInput', [IMG(3)]); await pg.waitForFunction(() => document.querySelectorAll('.frame-shell img').length === 1);
+    const before = { shells: (await shells()).length, imgs: await imgs(), pages: await pg.$$eval('.page-card', e => e.length) };
+    await pg.reload(); await pg.waitForTimeout(1500); await skipTour();
+    eq({ shells: (await shells()).length, imgs: await imgs(), pages: await pg.$$eval('.page-card', e => e.length) }, before, 'state after an immediate close'); ok(/برگردانده شد/.test(await msg()), await msg()); return before;
+  });
+  await step('library: a new book is separate; switching back brings the first book back exactly; versions are kept', async () => {
+    const firstShells = (await shells()).length, firstImgs = await imgs();
+    await newBook('comic', 'کتاب دوم'); eq((await shells()).length, 0, 'new book is empty'); await pg.click('[data-quick="header"]'); await pg.waitForTimeout(1600);
+    await pg.click('#libraryBtn'); await pg.waitForSelector('#libraryDialog[open]'); await pg.waitForTimeout(300);
+    const cards = await pg.$$eval('#bookGrid .book-card b', e => e.map(x => x.textContent)); ok(cards.length >= 2 && cards.includes('کتاب دوم'), JSON.stringify(cards));
+    await pg.click('#bookGrid .book-card:not(.current) .book-open'); await pg.waitForTimeout(900); await skipTour();
+    eq((await shells()).length, firstShells, 'first book frames'); eq(await imgs(), firstImgs, 'first book images');
+    await pg.evaluate(() => document.querySelector('#versionsBtn').click()); await pg.waitForSelector('#versionsDialog[open]'); await pg.waitForTimeout(300);
+    const v = await pg.$$eval('#versionsDialog li', e => e.length); await pg.keyboard.press('Escape'); await pg.waitForTimeout(100); ok(v >= 1, 'at least one saved version'); return { cards: cards.length, versions: v };
   });
   let savedFile;
-  await step('save project → JSON valid with Jalali name; reopen restores', async () => {
-    await pg.click('[data-quick="grid"]'); await layout(5, 'mosaic', 'experimental'); await tab('image'); await pg.setInputFiles('#batchImageInput', [1, 2, 3, 4, 5].map(IMG)); await pg.waitForTimeout(1200);
+  await step('save project → JSON valid (format 13) with Jalali name; opening it makes a new book in the library', async () => {
+    await newBook('comic', 'برای فایل'); await pg.click('[data-quick="grid"]'); await layout(5, 'mosaic', 'experimental'); await tab('image'); await pg.setInputFiles('#batchImageInput', [1, 2, 3, 4, 5].map(IMG)); await pg.waitForTimeout(1200);
     const [dl] = await Promise.all([pg.waitForEvent('download'), pg.keyboard.press('Control+s')]); savedFile = path.join(T, 'saved.json'); await dl.saveAs(savedFile);
-    const j = JSON.parse(fs.readFileSync(savedFile, 'utf8')); eq(j.app, 'comic-page-studio'); eq(j.version, 10); eq(Object.keys(j.assets).length, 5, 'assets table'); ok(!JSON.stringify(j.pages).includes('data:image'), 'images only in assets'); eq(j.pages[0].panels.length, 5); ok(/^comic-project-14\d\d-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), dl.suggestedFilename());
-    await pg.click('#newProjectBtn'); await pg.click('#confirmOk'); await pg.waitForTimeout(150); eq((await shells()).length, 0);
-    await pg.setInputFiles('#projectInput', savedFile); await pg.waitForTimeout(900); eq((await shells()).length, 5); eq(await imgs(), 5); return dl.suggestedFilename();
-  });
-  await step('opening a file over a non-empty book asks first; cancel keeps the book', async () => {
-    await pg.setInputFiles('#projectInput', savedFile); await pg.waitForSelector('#confirmDialog[open]'); await pg.click('#confirmCancel'); await pg.waitForTimeout(150); eq((await shells()).length, 5);
+    const j = JSON.parse(fs.readFileSync(savedFile, 'utf8')); eq(j.app, 'comic-page-studio'); eq(j.version, 13); eq(Object.keys(j.assets).length, 5, 'assets table'); ok(!JSON.stringify(j.pages).includes('data:image'), 'images only in assets'); eq(j.pages[0].panels.length, 5); ok(/-14\d\d-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+    await newBook('comic'); eq((await shells()).length, 0);
+    await pg.setInputFiles('#projectInput', savedFile); await pg.waitForTimeout(1200); await skipTour(); eq((await shells()).length, 5); eq(await imgs(), 5); ok(/کتاب تازه/.test(await msg()), await msg()); return dl.suggestedFilename();
   });
   await step('hostile, broken, foreign and old-format (v3) project files are handled with clear messages', async () => {
     const hostile = path.join(T, 'hostile.json'); fs.writeFileSync(hostile, JSON.stringify({ app: 'comic-page-studio', version: 99, pages: [{ preset: 'bad', panels: [{ x: 1, y: 1, w: 50, h: 50, image: { dataUrl: 'javascript:alert(1)' } }, { x: 'zz', y: 60, w: 30, h: 30 }, { __proto__: { polluted: 1 }, x: 5 }] }] }));
-    await pg.setInputFiles('#projectInput', hostile); await pg.waitForSelector('#confirmDialog[open]'); await pg.click('#confirmOk'); await pg.waitForTimeout(400); const t = await msg(); ok(/نامعتبر|جدیدتر/.test(t), t); eq(await imgs(), 0); eq(await pg.evaluate(() => ({}).polluted), undefined, 'no prototype pollution');
-    await pg.click('#undoBtn'); eq((await shells()).length, 5, 'undo returns previous project');
-    const broken = path.join(T, 'broken.json'); fs.writeFileSync(broken, '{not json'); await pg.setInputFiles('#projectInput', broken); await pg.waitForTimeout(300); ok(/معتبر نیست/.test(await msg())); eq((await shells()).length, 5);
+    await pg.setInputFiles('#projectInput', hostile); await pg.waitForTimeout(900); await skipTour(); const t = await msg(); ok(/نامعتبر|جدیدتر/.test(t), t); eq(await imgs(), 0); eq(await pg.evaluate(() => ({}).polluted), undefined, 'no prototype pollution');
+    const broken = path.join(T, 'broken.json'); fs.writeFileSync(broken, '{not json'); await pg.setInputFiles('#projectInput', broken); await pg.waitForTimeout(300); ok(/معتبر نیست/.test(await msg()));
     const foreign = path.join(T, 'other-app.json'); fs.writeFileSync(foreign, JSON.stringify({ app: 'podcast', pages: [] })); await pg.setInputFiles('#projectInput', foreign); await pg.waitForTimeout(300); ok(/قاب‌چین نیست/.test(await msg()), await msg());
     const old = path.join(T, 'old-v3.json'); const dataUrl = 'data:image/jpeg;base64,' + fs.readFileSync(IMG(1)).toString('base64');
     fs.writeFileSync(old, JSON.stringify({ app: 'comic-page-studio', version: 3, pages: [{ preset: 'a4', gutterStyle: 'hatch', gap: 6, images: [{ name: 'a.jpg', dataUrl, width: 1600, height: 1000 }, { name: 'b.jpg', dataUrl, width: 1600, height: 1000 }] }] }));
-    await pg.setInputFiles('#projectInput', old); await pg.waitForSelector('#confirmDialog[open]'); await pg.click('#confirmOk'); await pg.waitForTimeout(600); eq((await shells()).length, 2, 'old format builds frames'); eq(await imgs(), 2, 'old images kept');
-    await tab('page'); eq(await pg.inputValue('#gutterStyle'), 'proHatch', 'old style mapped'); await pg.click('#undoBtn');
+    await pg.setInputFiles('#projectInput', old); await pg.waitForTimeout(1200); await skipTour(); eq((await shells()).length, 2, 'old format builds frames'); eq(await imgs(), 2, 'old images kept');
+    await tab('page'); eq(await pg.inputValue('#gutterStyle'), 'proHatch', 'old style mapped');
+    await pg.setInputFiles('#projectInput', savedFile); await pg.waitForTimeout(1200); await skipTour(); eq((await shells()).length, 5);
   });
   // ════════ خروجی
   let pngFile;
@@ -402,7 +420,7 @@ function pngSize(file) { const b = fs.readFileSync(file); return { w: b.readUInt
   });
   await step('v26 split and merge: toolbar splits a frame in two; merge joins it back; both are one undo step each', async () => {
     await fresh(); await selectFrame(0); await pg.click('.frame-toolbar [data-tool="splitH"]'); await pg.waitForTimeout(150); eq((await shells()).length, 5); eq(await diag(), '');
-    await pg.click('#mergeFrameBtn'); await pg.waitForTimeout(150); eq((await shells()).length, 4); eq(await diag(), ''); await pg.click('#undoBtn'); eq((await shells()).length, 5); await pg.click('#undoBtn'); eq((await shells()).length, 4);
+    await mergeTouching(); eq((await shells()).length, 4); eq(await diag(), ''); await pg.click('#undoBtn'); eq((await shells()).length, 5); await pg.click('#undoBtn'); eq((await shells()).length, 4);
     await pg.click('[data-split="d"]'); await pg.waitForTimeout(150); eq((await shells()).length, 5); eq(await diag(), '');
   });
   await step('v26 borders: a frame standing alone gets an outline; the page border option draws the outer edge', async () => {
@@ -411,7 +429,7 @@ function pngSize(file) { const b = fs.readFileSync(file); return { w: b.readUInt
     await tab('page'); await pg.fill('#pageBorderRange', '8'); await pg.dispatchEvent('#pageBorderRange', 'input'); await pg.dispatchEvent('#pageBorderRange', 'change'); await pg.waitForTimeout(100); eq(await pg.$$eval('#gutterLayer > *', e => e.length), n + 4, 'four page-border lines'); return n;
   });
   await step('v26 reading order: tap frames to set it by hand; "automatic" restores right-to-left', async () => {
-    await fresh(); await tab('layout'); const num = async () => (await pg.$$eval('.frame-shell', e => e.map(x => [x.dataset.panelId, x.querySelector('.panel-number').textContent]))).sort().map(x => x[1]).join(''); const auto = await num();
+    await fresh(); await tab('layout'); const num = async () => (await pg.$$eval('#numbersLayer .panel-number', e => e.map(x => [x.dataset.panelId, x.textContent]))).sort().map(x => x[1]).join(''); const auto = await num();
     await pg.click('#orderBtn'); const s = await shells(); for (const f of [...s].reverse()) { await pg.mouse.click(...center(f)); await pg.waitForTimeout(60); } await pg.waitForTimeout(120); ok(await num() !== auto, 'numbers changed: ' + await num()); ok(await pg.isVisible('#autoOrderBtn'));
     await pg.click('#autoOrderBtn'); await pg.waitForTimeout(100); eq(await num(), auto);
   });
@@ -421,8 +439,8 @@ function pngSize(file) { const b = fs.readFileSync(file); return { w: b.readUInt
     eq(await pg.getAttribute('#zoomRange', 'min'), '100'); const w = () => pg.$eval('.frame-shell.selected img', e => e.getBoundingClientRect().width); const w0 = await w(); await pg.fill('#zoomRange', '160'); await pg.dispatchEvent('#zoomRange', 'input'); await pg.dispatchEvent('#zoomRange', 'change'); ok(await w() > w0 * 1.4, 'zoom works');
     await pg.selectOption('#fitSelect', 'contain'); eq(await pg.getAttribute('#zoomRange', 'min'), '50');
     await pg.click('#imagePanelPicker button:nth-child(3)'); await pg.setInputFiles('#selectedImageInput', IMG(1)); await pg.waitForFunction(() => document.querySelectorAll('.frame-shell img').length === 3); await pg.waitForTimeout(150);
-    await pg.fill('#projectName', 'کتاب آزمون'); const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#saveProjectBtn')]); const f = path.join(T, 'named.json'); await dl.saveAs(f); const j = JSON.parse(fs.readFileSync(f, 'utf8')); eq(Object.keys(j.assets).length, 2, 'three frames, two distinct pictures'); eq(j.name, 'کتاب آزمون'); ok(/^کتاب آزمون-14\d\d-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), dl.suggestedFilename());
-    await pg.click('#newProjectBtn'); await pg.click('#confirmOk'); await pg.setInputFiles('#projectInput', f); await pg.waitForTimeout(700); eq(await imgs(), 3, 'format 10 reopens'); eq(await pg.inputValue('#projectName'), 'کتاب آزمون');
+    await pg.fill('#projectName', 'کتاب آزمون'); const [dl] = await Promise.all([pg.waitForEvent('download'), (async () => { await pg.click('#moreBtn'); await pg.click('#saveProjectBtn'); })()]); const f = path.join(T, 'named.json'); await dl.saveAs(f); const j = JSON.parse(fs.readFileSync(f, 'utf8')); eq(Object.keys(j.assets).length, 2, 'three frames, two distinct pictures'); eq(j.name, 'کتاب آزمون'); ok(/^کتاب آزمون-14\d\d-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+    await newBook('comic'); await pg.setInputFiles('#projectInput', f); await pg.waitForTimeout(1000); await skipTour(); eq(await imgs(), 3, 'format 13 reopens'); eq(await pg.inputValue('#projectName'), 'کتاب آزمون');
   });
   await step('v26 export: preflight lists empty frames, click jumps to the frame; file is named after the book; web size is 1080px wide', async () => {
     await pg.click('#exportBtn'); await pg.waitForSelector('#preflight:not([hidden])'); ok(/بدون تصویر/.test(await pg.textContent('#preflight'))); await pg.selectOption('#exportSize', 'web');
@@ -445,8 +463,78 @@ function pngSize(file) { const b = fs.readFileSync(file); return { w: b.readUInt
     await pg.click('#myLayouts .icon-btn'); await pg.click('#confirmOk'); await pg.waitForTimeout(100); eq(await pg.$$eval('#myLayouts .my-layout', e => e.length), 0); await pg.click('[data-category-tab="classic"]');
   });
   // ════════ دسترس‌پذیری
+  await step('floating frame: sits on top of the others in preview and export, covers what is under it, can be styled', async () => {
+    await tab('layout'); const n0 = (await shells()).length; ok(n0 > 0, 'frames: ' + n0); await selectFrame(0); await pg.evaluate(() => document.querySelector('#addFloatBtn').click()); await pg.waitForTimeout(250);
+    eq((await shells()).length, n0 + 1, 'one more frame'); eq(await pg.evaluate(() => document.querySelectorAll('#floatLayer .frame-shell.selected').length), 1, 'new float is selected and in the float layer'); ok(await pg.isChecked('#floatToggle'));
+    const red = path.join(T, 'red.png'); fs.writeFileSync(red, Buffer.from(await pg.evaluate(async () => { const c = document.createElement('canvas'); c.width = 400; c.height = 300; const g = c.getContext('2d'); g.fillStyle = '#ff0000'; g.fillRect(0, 0, 400, 300); return (await new Promise(r => c.toBlob(r, 'image/png')).then(b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(b); }))); }), 'base64'));
+    await tab('image'); await pg.setInputFiles('#selectedImageInput', red); await pg.waitForTimeout(700); await tab('layout');
+    const hit = await pg.evaluate(() => { const s = document.querySelector('#floatLayer .frame-shell').getBoundingClientRect(); return document.elementFromPoint(s.x + s.width / 2, s.y + s.height / 2)?.closest('.frame-shell')?.parentElement?.id; }); eq(hit, 'floatLayer', 'preview: the float is the top frame');
+    await pg.click('[data-float-preset="shadow"]'); await pg.waitForTimeout(100); eq(await pg.inputValue('#floatBorder'), '0', 'shadow-only preset removes the border');
+    const fr = await pg.evaluate(() => { const s = document.querySelector('#floatLayer .frame-shell'), p = document.querySelector('#comicPage').getBoundingClientRect(), r = s.getBoundingClientRect(); return { x: (r.x - p.x) / p.width, y: (r.y - p.y) / p.height, w: r.width / p.width, h: r.height / p.height }; });
+    await pg.click('#exportBtn'); const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 60000 }), pg.click('#downloadPngBtn')]); const f = path.join(T, 'float-export.png'); await dl.saveAs(f); await pg.keyboard.press('Escape');
+    const px = await pg.evaluate(async ({ b64, fr }) => { const im = new Image(); im.src = 'data:image/png;base64,' + b64; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const at = (fx, fy) => [...g.getImageData(Math.round(im.width * (fr.x + fr.w * fx)), Math.round(im.height * (fr.y + fr.h * fy)), 1, 1).data]; return [at(0.5, 0.5), at(0.06, 0.06), at(0.94, 0.94)]; }, { b64: fs.readFileSync(f).toString('base64'), fr });
+    for (const q of px) ok(q[0] > 235 && q[1] < 25 && q[2] < 25, 'export: float covers the frames under it ' + JSON.stringify(px));
+    const fb = await pg.evaluate(() => { const r = document.querySelector('#floatLayer .frame-shell').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await pg.mouse.click(...fb); await pg.waitForTimeout(100); await pg.click('#deleteFrameBtn'); await pg.click('#confirmOk'); await pg.waitForTimeout(150); eq((await shells()).length, n0, 'removed again'); return px;
+  });
+  await step('v29 one frame kind: old picture layers open as floating frames in the stack; frames move in the layers step; font size stepper; preview; fold', async () => {
+    const png = await pg.evaluate(() => { const c = document.createElement('canvas'); c.width = 300; c.height = 200; const g = c.getContext('2d'); g.fillStyle = '#00ff00'; g.fillRect(0, 0, 300, 200); return c.toDataURL('image/png'); });
+    const im = n => ({ name: n, dataUrl: png, width: 300, height: 200, assetId: n });
+    const proj = { app: 'comic-page-studio', version: 12, appVersion: 28, name: 'v29', activePage: 0, pages: [
+      { id: 'q1', preset: 'vaziri', paper: '#ffffff', gap: 4, gutterStyle: 'simpleBlack', panels: [{ id: 'a', x: 0, y: 0, w: 100, h: 48, shape: 'rect' }, { id: 'b', x: 0, y: 52, w: 100, h: 48, shape: 'rect' }],
+        layers: [{ id: 'L1', kind: 'image', x: 10, y: 10, w: 30, h: 20, rot: 0, below: true, image: im('i1') }, { id: 'L2', kind: 'balloon', style: 'speech', text: 'سلام', x: 50, y: 10, w: 30, h: 14 }, { id: 'L3', kind: 'image', x: 30, y: 60, w: 30, h: 20, rot: 15, image: im('i2') }] },
+      { id: 'q2', preset: 'vaziri', paper: '#ffffff', gap: 4, panels: [{ id: 'c', x: 0, y: 0, w: 100, h: 100, shape: 'rect' }] }] };
+    const fx = path.join(T, 'v29.json'); fs.writeFileSync(fx, JSON.stringify(proj)); await pg.setInputFiles('#projectInput', fx); await pg.waitForTimeout(1200);
+    await pg.evaluate(() => { const d = document.querySelector('#tourDialog'); if (d?.open) document.querySelector('#tourSkip').click(); });
+    const c = await pg.evaluate(() => ({ above: document.querySelectorAll('#floatLayer .frame-shell').length, below: document.querySelectorAll('#layersBelow .frame-shell').length, nums: [...document.querySelectorAll('#numberLayer text, .frame-number')].length }));
+    eq([c.above, c.below].join(), '1,1', 'picture layers became floating frames above and below the layout');
+    await tab('layers'); await pg.waitForTimeout(200);
+    ok(await pg.$('#layerList .layout-block'), 'layout frames are one row in the list, with their own sub rows');
+    const fr = await pg.$eval('#floatLayer .frame-shell', e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    await pg.mouse.click(...fr); await pg.waitForTimeout(150); ok(!(await pg.$eval('#layerFrameProps', e => e.hidden)), 'clicking a floating frame in the layers step selects the frame');
+    const l0 = await pg.$eval('#floatLayer .frame-shell.selected', e => e.style.left); await pg.mouse.move(...fr); await pg.mouse.down(); await pg.mouse.move(fr[0] + 40, fr[1] + 10, { steps: 5 }); await pg.mouse.up(); await pg.waitForTimeout(150);
+    ok(l0 !== await pg.$eval('#floatLayer .frame-shell.selected', e => e.style.left), 'and it can be dragged there');
+    const ix = () => pg.evaluate(() => { const s = document.querySelector('#floatLayer .frame-shell.selected, #layersBelow .frame-shell.selected'); return s ? s.parentElement.id + ':' + s.style.zIndex : ''; });
+    const z0 = await ix(); await pg.click('#layerFrameDownBtn'); await pg.waitForTimeout(150); const z1 = await ix(); ok(z0 !== z1, 'down one step in the stack ' + z0 + ' → ' + z1); await pg.click('#layerFrameUpBtn'); await pg.waitForTimeout(150); eq(await ix(), z0, 'and back up');
+    await pg.click('#layerList .layer-row:not(.frame-ref):not(.layout-block):not(.fixed) .layer-name'); await pg.waitForTimeout(150);
+    const s0 = await pg.inputValue('#layerFontSize'); await pg.click('[data-font-step="1"]'); await pg.waitForTimeout(100); ok(await pg.inputValue('#layerFontSize') !== s0, 'plus step changes the size');
+    await pg.fill('#layerFontSize', '۲۰'); await pg.press('#layerFontSize', 'Enter'); await pg.waitForTimeout(100); eq(await pg.inputValue('#layerFontSize'), '۲۰', 'typed size in Persian digits');
+    ok((await pg.$$eval('#layerFont option', o => o.map(x => x.value))).includes('Khamenei.ir'), 'font list');
+    await pg.keyboard.press('Escape'); await pg.click('#previewModeBtn'); await pg.waitForTimeout(1200); ok(!(await pg.$eval('#previewMode', e => e.hidden)) && await pg.$('#pmStage img'), 'preview shows the clean page');
+    await pg.keyboard.press('ArrowLeft'); await pg.waitForTimeout(800); ok((await pg.$eval('#pmCount', e => e.textContent)).includes('۲'), 'next page'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
+    ok(await pg.$eval('#previewMode', e => e.hidden), 'Escape closes'); ok((await pg.$eval('#pagesMini', e => e.textContent)).startsWith('صفحهٔ ۲'), 'the editor lands on the page that was read');
+    await pg.click('#inspectorFold'); await pg.waitForTimeout(150); ok(await pg.$('.app-shell.inspector-collapsed'), 'side sheet folds'); await tab('layout'); ok(!(await pg.$('.app-shell.inspector-collapsed')), 'any step opens it again');
+    return c;
+  });
+  await step('v30 tools: inline text on the balloon, Arabic letters fixed, find & replace, copy a layer to another page, page look for all, frame fill, preview grid', async () => {
+    const proj = { app: 'comic-page-studio', version: 13, appVersion: 29, name: 'v30', activePage: 0, pages: [
+      { id: 'r1', preset: 'vaziri', paper: '#ffffff', gap: 4, gutterStyle: 'simpleBlack', panels: [{ id: 'a', x: 0, y: 0, w: 100, h: 48, shape: 'rect' }, { id: 'b', x: 0, y: 52, w: 100, h: 48, shape: 'rect' }],
+        layers: [{ id: 'B1', kind: 'balloon', style: 'speech', text: 'سلام دوست', x: 20, y: 10, w: 40, h: 16 }] },
+      { id: 'r2', preset: 'vaziri', paper: '#ffffff', gap: 4, panels: [{ id: 'c', x: 0, y: 0, w: 100, h: 100, shape: 'rect' }] }] };
+    const fx = path.join(T, 'v30.json'); fs.writeFileSync(fx, JSON.stringify(proj)); await pg.setInputFiles('#projectInput', fx); await pg.waitForTimeout(1200);
+    await pg.evaluate(() => { const d = document.querySelector('#tourDialog'); if (d?.open) document.querySelector('#tourSkip').click(); });
+    await tab('layers'); await pg.waitForTimeout(200);
+    const pb = await pg.$eval('#comicPage', e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }), at = (x, y) => [pb[0] + pb[2] * x / 100, pb[1] + pb[3] * y / 100];
+    await pg.mouse.dblclick(...at(40, 18)); await pg.waitForTimeout(200); ok(await pg.$('#canvasEditor'), 'double click opens the editor on the balloon');
+    await pg.keyboard.press('Control+a'); await pg.keyboard.type('يك'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
+    ok(!(await pg.$('#canvasEditor')), 'Esc closes it'); eq(await pg.inputValue('#layerText'), 'یک', 'Arabic ي and ك typed become Persian');
+    await pg.keyboard.press('Control+z'); await pg.waitForTimeout(150); eq(await pg.inputValue('#layerText'), 'سلام دوست', 'one undo brings the old text back');
+    await pg.keyboard.press('Control+f'); await pg.waitForTimeout(200); ok(await pg.$eval('#textsDialog', d => d.open), 'Ctrl+F opens the book texts');
+    await pg.fill('#findText', 'دوست'); await pg.fill('#replaceText', 'رفیق'); await pg.click('#replaceAllBtn'); await pg.waitForTimeout(150);
+    await pg.click('#textsDialog .dialog-close'); await pg.waitForTimeout(150); eq(await pg.inputValue('#layerText'), 'سلام رفیق', 'replace all');
+    await pg.mouse.click(...at(40, 18)); await pg.waitForTimeout(100); await pg.keyboard.press('Control+c'); await pg.click('#pageNextBtn'); await pg.waitForTimeout(200); await pg.keyboard.press('Control+v'); await pg.waitForTimeout(250);
+    const pasted = await pg.$eval('#toastText', e => e.textContent); ok(pasted.includes('چسبانده'), 'the balloon was pasted on page 2: ' + pasted);
+    await tab('page'); await pg.click('[data-color="#e9dcc6"]'); await pg.click('#pageLookAllBtn'); await pg.waitForTimeout(150); await pg.click('#pagePrevBtn'); await pg.waitForTimeout(150);
+    eq(await pg.$eval('#comicPage', e => e.style.backgroundColor), 'rgb(233, 220, 198)', 'page look applied to the other page');
+    await tab('layout'); await pg.mouse.click(...at(50, 75)); await pg.waitForTimeout(150);
+    await pg.$eval('#frameFill', e => { e.value = '#2a6fdb'; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }); await pg.waitForTimeout(150);
+    ok(/42, 111, 219/.test(await pg.$eval('.frame-shell.selected .comic-frame', e => e.style.background)), 'frame fill shows on the canvas');
+    await pg.keyboard.press('Escape'); await pg.keyboard.press('p'); await pg.waitForTimeout(600); await pg.keyboard.press('g'); await pg.waitForTimeout(1000);
+    eq(await pg.$$eval('.pm-thumb', l => l.length), 2, 'grid shows every page'); await pg.click('.pm-thumb:nth-child(2)'); await pg.waitForTimeout(600);
+    ok((await pg.$eval('#pmCount', e => e.textContent)).includes('۲ از'), 'a thumbnail opens its page'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
+    return true;
+  });
   await step('a11y: every visible button has a name; no text smaller than .72rem; focus ring visible', async () => {
-    await pg.reload(); await pg.waitForTimeout(600); if (await pg.evaluate(() => document.querySelector('#restorePrompt').open)) await pg.click('#restoreYes'); await pg.waitForTimeout(500);
+    await pg.reload(); await pg.waitForTimeout(1200); await skipTour();
     for (const t of ['page', 'layout', 'image']) { await tab(t); if (t === 'layout') await selectFrame(0); await pg.evaluate(() => document.querySelectorAll('details').forEach(d => d.open = true)); }
     const r = await pg.evaluate(() => { const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
       const unnamed = [...document.querySelectorAll('button')].filter(vis).filter(b => !(b.getAttribute('aria-label') || b.textContent.trim() || b.title)).map(b => b.outerHTML.slice(0, 80));
@@ -459,12 +547,12 @@ function pngSize(file) { const b = fs.readFileSync(file); return { w: b.readUInt
     await pg.keyboard.press('Escape'); await pg.keyboard.press('Shift+Slash'); await pg.waitForSelector('#shortcutsDialog[open]'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(100); eq(await pg.evaluate(() => document.querySelector('#shortcutsDialog').open), false);
   });
   await step('theme toggle persists across reload', async () => {
-    const m0 = await pg.evaluate(() => document.documentElement.dataset.mode); await pg.click('#themeBtn'); const m1 = await pg.evaluate(() => document.documentElement.dataset.mode); ok(m0 !== m1);
-    await pg.reload(); await pg.waitForTimeout(500); eq(await pg.evaluate(() => document.documentElement.dataset.mode), m1); if (await pg.evaluate(() => document.querySelector('#restorePrompt').open)) await pg.click('#restoreYes'); await pg.click('#themeBtn');
+    const m0 = await pg.evaluate(() => document.documentElement.dataset.mode); await pg.click('#moreBtn'); await pg.click('#themeBtn'); const m1 = await pg.evaluate(() => document.documentElement.dataset.mode); ok(m0 !== m1);
+    await pg.reload(); await pg.waitForTimeout(500); eq(await pg.evaluate(() => document.documentElement.dataset.mode), m1); await skipTour(); await pg.click('#moreBtn'); await pg.click('#themeBtn');
   });
   // ════════ موبایل و لمس
   await step('mobile 390×844: canvas on top, steps below, no horizontal scroll, touch targets ≥44px', async () => {
-    const m = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); const p = await m.newPage(); watch(p, 'mobile'); await p.goto(URL); await p.waitForTimeout(500);
+    const m = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); const p = await m.newPage(); watch(p, 'mobile'); await p.goto(URL); await p.waitForTimeout(500); await enterApp(p);
     await p.tap('[data-quick="grid"]'); await p.waitForTimeout(200);
     const r = await p.evaluate(() => { const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && r.bottom > 0 && r.top < innerHeight; };
       const small = [...document.querySelectorAll('.topbar button,.steps button,.stage-bar button,.inspector button,.pages-rail button,.inspector select')].filter(vis).filter(b => { const r = b.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5 && !b.textContent.trim(); }).map(b => (b.id || b.className || b.textContent.trim()).slice(0, 30));
@@ -476,7 +564,7 @@ function pngSize(file) { const b = fs.readFileSync(file); return { w: b.readUInt
     await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: path.join(T, 'mobile.png') }); await m.close(); return r;
   });
   await step('touch: first tap only selects (no move); second drag moves', async () => {
-    const m = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const p = await m.newPage(); watch(p, 'touch'); await p.goto(URL); await p.waitForTimeout(500); await p.tap('[data-quick="grid"]'); await p.waitForTimeout(200);
+    const m = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const p = await m.newPage(); watch(p, 'touch'); await p.goto(URL); await p.waitForTimeout(500); await enterApp(p); await p.tap('[data-quick="grid"]'); await p.waitForTimeout(200);
     const cdp = await m.newCDPSession(p); const touch = async (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
     let s = await shells(p); const a = s[0], c0 = center(a);
     await touch('touchStart', [c0]); for (let i = 1; i <= 6; i++) await touch('touchMove', [[c0[0] + i * 4, c0[1] + i * 6]]); await touch('touchEnd', []); await p.waitForTimeout(150);
@@ -484,8 +572,8 @@ function pngSize(file) { const b = fs.readFileSync(file); return { w: b.readUInt
     await m.close();
   });
   await step('pinch: two fingers zoom the stage; a running drag is cancelled (no half-move left behind)', async () => {
-    const m = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const p = await m.newPage(); watch(p, 'pinch'); await p.goto(URL); await p.waitForTimeout(500); await p.tap('[data-quick="grid"]'); await p.waitForTimeout(200);
-    await p.click('.switch').catch(() => {}); // magnet off so a frame could move freely
+    const m = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const p = await m.newPage(); watch(p, 'pinch'); await p.goto(URL); await p.waitForTimeout(500); await enterApp(p); await p.tap('[data-quick="grid"]'); await p.waitForTimeout(200);
+    await p.evaluate(() => { const t = document.querySelector('#magnetToggle'); if (t.checked) t.click(); }); // magnet off so a frame could move freely
     const cdp = await m.newCDPSession(p); const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
     let s = await shells(p); const a = s[0], c0 = center(a); await touch('touchStart', [c0]); await touch('touchEnd', []); await p.waitForTimeout(100); // select
     const w0 = await p.$eval('#comicPage', e => e.getBoundingClientRect().width); s = await shells(p); const a1 = s.find(x => x.id === a.id);
@@ -499,7 +587,7 @@ function pngSize(file) { const b = fs.readFileSync(file); return { w: b.readUInt
   });
   await step('very small screen 320×568 and landscape phone 844×390: no horizontal overflow', async () => {
     const out = {};
-    for (const vp of [{ width: 320, height: 568 }, { width: 844, height: 390 }]) { const m = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true }); const p = await m.newPage(); watch(p, 'small'); await p.goto(URL); await p.waitForTimeout(500); await p.tap('[data-quick="header"]'); await p.waitForTimeout(150);
+    for (const vp of [{ width: 320, height: 568 }, { width: 844, height: 390 }]) { const m = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true }); const p = await m.newPage(); watch(p, 'small'); await p.goto(URL); await p.waitForTimeout(500); await enterApp(p); await p.tap('[data-quick="header"]'); await p.waitForTimeout(150);
       const r = await p.evaluate(() => ({ ox: document.documentElement.scrollWidth - innerWidth, page: Math.round(document.querySelector('#comicPage').getBoundingClientRect().height) })); eq(r.ox, 0, `overflow at ${vp.width}`); ok(r.page > 120, 'page visible'); out[vp.width] = r; await p.screenshot({ path: path.join(T, `small-${vp.width}.png`) }); await m.close(); }
     return out;
   });
@@ -510,13 +598,13 @@ function pngSize(file) { const b = fs.readFileSync(file); return { w: b.readUInt
   });
   await step('IndexedDB full (QuotaExceededError): user is told to save a file', async () => {
     const m = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await m.addInitScript(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v, k) { if (this.name === 'assets') throw new DOMException('full', 'QuotaExceededError'); return put.call(this, v, k); }; });
-    const p = await m.newPage(); watch(p, 'quota'); await p.goto(URL); await p.waitForTimeout(500); await p.click('[data-quick="grid"]'); await p.click('[data-editor-tab="image"]'); await p.setInputFiles('#batchImageInput', [IMG(1)]); await p.waitForTimeout(2500);
+    const p = await m.newPage(); watch(p, 'quota'); await p.goto(URL); await p.waitForTimeout(500); await enterApp(p); await p.click('[data-quick="grid"]'); await p.click('[data-editor-tab="image"]'); await p.setInputFiles('#batchImageInput', [IMG(1)]); await p.waitForTimeout(2500);
     eq(await p.$eval('#saveChip', e => e.dataset.state), 'error'); ok(/فضای ذخیرهٔ مرورگر پر است/.test(await msg(p)), await msg(p)); await m.close();
   });
   // ════════ تک‌فایلی روی file://
   await step('single-file build over file:// — boots offline, fonts embedded, layout + PNG export', async () => {
     const m = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true, offline: true }); const p = await m.newPage(); const net = []; p.on('request', r => { if (!/^(data|blob|file):/.test(r.url())) net.push(r.url()); }); p.on('pageerror', e => errs.push('single PAGEERR ' + e.message));
-    await p.goto(SINGLE); await p.waitForTimeout(800); const f = await p.evaluate(async () => { await document.fonts.ready; return document.fonts.check('900 16px "Khamenei.ir"'); }); ok(f, 'font');
+    await p.goto(SINGLE); await p.waitForTimeout(800); await enterApp(p); const f = await p.evaluate(async () => { await document.fonts.ready; return document.fonts.check('900 16px "Khamenei.ir"'); }); ok(f, 'font');
     await p.click('[data-quick="strips"]'); eq((await shells(p)).length, 3); await p.click('#exportBtn'); const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#downloadPngBtn')]); const out = path.join(T, 'single.png'); await dl.saveAs(out); eq(pngSize(out), { w: 1949, h: 2776 });
     eq(net, [], 'network requests'); await m.close();
   });

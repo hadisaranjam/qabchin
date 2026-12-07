@@ -1,0 +1,8 @@
+PASS iPhone 13 {"device":"iPhone 13","viewport":"390×664","pageShare":"21٪ صفحهٔ نمایش","ok":true,"fail":[]}
+PASS iPhone 13 افقی {"device":"iPhone 13 افقی","viewport":"750×342","pageShare":"14٪ صفحهٔ نمایش","ok":true,"fail":[]}
+PASS iPhone SE {"device":"iPhone SE","viewport":"320×568","pageShare":"17٪ صفحهٔ نمایش","ok":true,"fail":[]}
+PASS Pixel 7 {"device":"Pixel 7","viewport":"412×839","pageShare":"29٪ صفحهٔ نمایش","ok":true,"fail":[]}
+PASS Pixel 7 افقی {"device":"Pixel 7 افقی","viewport":"863×360","pageShare":"13٪ صفحهٔ نمایش","ok":true,"fail":[]}
+PASS Galaxy Tab S4 {"device":"Galaxy Tab S4","viewport":"712×1138","pageShare":"28٪ صفحهٔ نمایش","ok":true,"fail":[]}
+
+6/6 devices passed

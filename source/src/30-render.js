@@ -99,7 +99,7 @@ function svgPolyline(points, attrs) {
 function freeEdges(p) {
   const shared = sharedEdges(p),
     out = [];
-  for (const pn of p.panels) {
+  for (const pn of solidPanels(p)) {
     const poly = globalPolygon(pn);
     poly.forEach((a, i) => {
       const b = poly[(i + 1) % poly.length],
@@ -124,6 +124,28 @@ function freeEdges(p) {
   }
   return out;
 }
+// Border colour of the page gutters, which a floating frame uses by default.
+function gutterColorOf(p) {
+  const style = p.gutterStyle || "simpleWhite";
+  return style === "simpleWhite" ? "#ffffff" : style === "simpleBlack" ? "#090b0e" : p.gutterColor || "#ffffff";
+}
+// Border width (page gutter units, like the gap), colour and shadow strength (0–100) of a floating frame.
+function floatStyle(p, pn) {
+  const gap = Number(p.gap) || 0;
+  return {
+    border: Number.isFinite(pn.floatBorder) ? pn.floatBorder : Math.max(gap, 2),
+    color: HEX.test(pn.floatBorderColor || "") ? pn.floatBorderColor : gutterColorOf(p),
+    shadow: Number.isFinite(pn.floatShadow) ? pn.floatShadow : 30
+  };
+}
+// One formula for the soft shadow in preview (CSS) and export (canvas); k = pixels per gutter unit.
+function floatShadowParts(s, k) {
+  return { y: (0.3 + s * 0.027) * k, blur: (0.6 + s * 0.09) * k, alpha: Math.min(0.75, 0.12 + s * 0.0048) };
+}
+function floatShadowCss(s, k) {
+  const v = floatShadowParts(s, k);
+  return `drop-shadow(0 ${v.y.toFixed(2)}px ${v.blur.toFixed(2)}px rgba(0,0,0,${v.alpha.toFixed(3)}))`;
+}
 function gutterPrims(p, W, H, k) {
   const gap = Number(p.gap) || 0,
     border = Number(p.pageBorder) || 0;
@@ -140,7 +162,10 @@ function gutterPrims(p, W, H, k) {
     g = gap * k,
     out = [];
   // shared borders between frames, then the open sides of frames that stand alone
-  (gap ? [...edgeList(p), ...freeEdges(p)] : []).forEach((e, idx) => {
+  // Open sides get square caps: two butt-capped strokes meeting at a free corner would leave a notch there.
+  const shared = gap ? edgeList(p) : [];
+  (gap ? [...shared, ...freeEdges(p)] : []).forEach((e, idx) => {
+    const cap = idx >= shared.length ? "square" : "butt";
     const a = [(e.a[0] / 100) * W, (e.a[1] / 100) * H],
       b = [(e.b[0] / 100) * W, (e.b[1] / 100) * H],
       dx = b[0] - a[0],
@@ -149,13 +174,13 @@ function gutterPrims(p, W, H, k) {
       nx = -dy / len,
       ny = dx / len,
       pct = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]);
-    const L = (s, t, w, c, dash = null) => out.push({ t: "line", pts: [s, t], w, c, dash }),
+    const L = (s, t, w, c, dash = null) => out.push({ t: "line", pts: [s, t], w, c, dash, cap: dash ? "butt" : cap }),
       mark = (step, r, w, c) => {
         for (let d = 3; d < pct; d += step) {
           const f = d / pct,
             x = a[0] + dx * f,
             y = a[1] + dy * f;
-          L([x - nx * r, y - ny * r], [x + nx * r, y + ny * r], w, c);
+          out.push({ t: "line", pts: [[x - nx * r, y - ny * r], [x + nx * r, y + ny * r]], w, c, dash: null, cap: "butt" });
         }
       };
     if (style === "simpleWhite" || style === "simpleBlack" || style === "simpleColor") L(a, b, g, color);
@@ -171,7 +196,8 @@ function gutterPrims(p, W, H, k) {
         pts: jaggedPoints(e, idx, 0.06 + detail * 0.22).map(v => [(v[0] / 100) * W, (v[1] / 100) * H]),
         w: g,
         c: color,
-        dash: null
+        dash: null,
+        cap
       });
     else if (style === "rail") {
       L(a, b, g + 2 * k, accent);
@@ -226,6 +252,7 @@ function renderGutters() {
     el.setAttribute("stroke-width", q.w);
     el.setAttribute("fill", "none");
     el.setAttribute("stroke-linejoin", "round");
+    el.setAttribute("stroke-linecap", q.cap || "butt");
     if (q.dash) el.setAttribute("stroke-dasharray", q.dash.join(" "));
     el.setAttribute("class", "gutter-main");
     els.gutterLayer.append(el);
@@ -237,7 +264,7 @@ function paintGutters(ctx, prims) {
     ctx.strokeStyle = q.c;
     ctx.lineWidth = q.w;
     ctx.lineJoin = "round";
-    ctx.lineCap = "butt";
+    ctx.lineCap = q.cap || "butt";
     ctx.setLineDash(q.dash || []);
     ctx.beginPath();
     q.pts.forEach((v, i) => (i ? ctx.lineTo(v[0], v[1]) : ctx.moveTo(v[0], v[1])));
@@ -259,14 +286,14 @@ function effectiveDpi(p, pn) {
     ph = (pn.h / 100) * pr.height,
     pl = mediaPlacement(pn.image, pw, ph),
     scale = Math.max(pl.drawW / pn.image.width, pl.drawH / pn.image.height);
-  return (p.preset === "webtoon" ? 96 : 300) / Math.max(scale, 1e-6);
+  return (isScreenPreset(p.preset) ? 96 : 300) / Math.max(scale, 1e-6);
 }
 // Gaps and overlaps of a page, for the live markers on the stage. Cached by geometry.
 const diagCache = { key: "", value: null };
 function diagnostics(p) {
-  const key = p.id + "#" + geoSig(p);
+  const key = p.id + "#" + geoSig(p) + "#" + p.panels.filter(isFloat).map(q => q.id).join(",");
   if (diagCache.key === key) return diagCache.value;
-  const polys = p.panels.map(globalPolygon),
+  const polys = solidPanels(p).map(globalPolygon),
     overlaps = [];
   let pairs = 0;
   for (let i = 0; i < polys.length; i++)
@@ -303,7 +330,7 @@ function renderDiagnostics() {
     if (d?.pairs) bits.push(`${fa(d.pairs)} هم‌پوشانی`);
     if (d?.gapCount) bits.push(d.gapArea >= 4000 ? `${fa(Math.round(d.gapArea / 100))}٪ صفحه خالی` : `${fa(d.gapCount)} شکاف`);
     chip.hidden = !bits.length;
-    chip.textContent = bits.join(" · ");
+    chip.textContent = bits.join("، ");
     chip.dataset.kind = d?.pairs ? "overlap" : "gap";
   }
   if (!d || state.editorTab !== "layout") return;
@@ -312,7 +339,11 @@ function renderDiagnostics() {
   if (d.gapArea < 4000) draw(d.gapCells, "diag-gap");
   draw(d.overlaps, "diag-overlap");
 }
+// Floating frame shells built by renderPage; renderLayers puts them into the shared stack with balloons and text.
+const floatShells = new Map();
 function renderPage() {
+  renderSafeGuide();
+  syncFrameRefs(page());
   const p = page(),
     size = syncPageSize(),
     focused = document.activeElement?.classList?.contains("frame-shell") ? document.activeElement.dataset.panelId : null,
@@ -322,10 +353,14 @@ function renderPage() {
   els.comicPage.classList.toggle("editing-panel", state.editorTab === "layout" && !!state.selectedPanelId && !state.preview);
   els.comicPage.classList.toggle("previewing", !!state.preview);
   els.comicPage.classList.toggle("ordering", !!picked);
-  els.emptyState.hidden = !!p.panels.length;
+  els.emptyState.hidden = !!p.panels.length || !!p.layers?.length || !!p.background;
   els.framesLayer.replaceChildren();
-  const liveImages = new Set();
+  floatShells.clear();
+  const liveImages = new Set(),
+    pr = PAGE_PRESETS[p.preset] || PAGE_PRESETS.vaziri,
+    unit = size.width / pageBase(pr);
   drawOrder(p).forEach((pn, stackIndex) => {
+    if (pn.hidden && isFloat(pn)) return;
     const index = panelNumber(pn.id, p) - 1,
       box = {
         x: (pn.x / 100) * size.width,
@@ -336,23 +371,31 @@ function renderPage() {
       poly = shapePolygon(pn),
       selected = pn.id === state.selectedPanelId,
       shell = document.createElement("div");
-    shell.className = `frame-shell${selected ? " selected" : ""}${state.editorTab === "image" ? " image-drag" : ""}${pn.locked ? " locked" : ""}`;
+    const floating = isFloat(pn);
+    shell.className = `frame-shell${floating ? " floating" : ""}${selected ? " selected" : ""}${state.multi.includes(pn.id) ? " multi" : ""}${state.editorTab === "image" ? " image-drag" : ""}${pn.locked ? " locked" : ""}`;
     shell.dataset.panelId = pn.id;
     shell.tabIndex = 0;
     shell.setAttribute("role", "button");
     shell.setAttribute("aria-pressed", String(selected));
-    shell.setAttribute("aria-label", `قاب ${fa(index + 1)}، ${pn.image ? "تصویر دارد" : "بدون تصویر"}${pn.locked ? "، قفل" : ""}`);
-    shell.style.cssText = `left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px;z-index:${selected && state.editorTab === "layout" ? 20 : stackIndex + 1}`;
+    shell.setAttribute("aria-label", `${frameLabel(p, pn)}${floating ? "، شناور" : ""}، ${pn.image ? "تصویر دارد" : "بدون تصویر"}${pn.locked ? "، قفل" : ""}`);
+    shell.style.cssText = `left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px;z-index:${floating ? 1 : selected && state.editorTab === "layout" ? 20 : stackIndex + 1}`;
     const frame = document.createElement("div");
     frame.className = "comic-frame";
     frame.style.clipPath = polygonCss(poly);
+    const fill = frameFill(pn);
+    if (fill) frame.style.background = fill;
     if (pn.image) {
       const img = frameImage(pn),
         pl = mediaPlacement(pn.image, box.w, box.h);
       liveImages.add(pn.id);
-      frame.style.background = p.paper;
+      // a floating picture stays see-through (transparent PNG balloons, cut-outs); layout frames show the paper
+      if (!floating && !fill) frame.style.background = p.paper;
       img.alt = `تصویر قاب ${fa(index + 1)}`;
-      img.style.cssText = `width:${pl.drawW}px;height:${pl.drawH}px;left:${pl.x}px;top:${pl.y}px;transform:${imageTransform(pn.image, pl)};filter:${lookFilter(effectiveLook(p, pn))}`;
+      const look = effectiveLook(p, pn),
+        fxUrl = hasFx(look) ? fxPreviewUrl(pn.image, look) : null;
+      if (fxUrl && img.src !== fxUrl) img.src = fxUrl;
+      else if (!fxUrl && img.src !== pn.image.dataUrl) img.src = pn.image.dataUrl;
+      img.style.cssText = `width:${pl.drawW}px;height:${pl.drawH}px;left:${pl.x}px;top:${pl.y}px;transform:${imageTransform(pn.image, pl)};filter:${fxUrl ? "none" : lookFilter(look)}`;
       frame.append(img);
     } else if (state.editorTab === "image") {
       const empty = document.createElement("button");
@@ -373,21 +416,26 @@ function renderPage() {
       const empty = document.createElement("div");
       empty.className = "frame-placeholder layout-placeholder";
       empty.innerHTML = `<small>قاب خالی</small>`;
+      if (fill) empty.classList.add("filled");
       frame.append(empty);
     }
-    // number badge and the print-quality dot sit at the centre-top of the frame's own outline
-    const spot = lockBadgePosition(poly),
-      badge = document.createElement("span");
-    badge.className = "panel-number";
-    badge.textContent = picked ? (picked.includes(pn.id) ? fa(picked.indexOf(pn.id) + 1) : "؟") : fa(index + 1);
-    if (picked?.includes(pn.id)) badge.classList.add("picked");
-    const dpi = effectiveDpi(p, pn);
-    if (dpi !== null && dpi < 220 && p.preset !== "webtoon") {
-      badge.classList.add(dpi < 150 ? "low" : "mid");
-      badge.title = `کیفیت چاپ این تصویر حدود ${fa(Math.round(dpi))}dpi است؛ برای چاپ خوب تصویر بزرگ‌تری بیاورید یا بزرگ‌نمایی را کم کنید.`;
-    }
-    frame.append(badge);
-    shell.append(frame);
+    // the frame number now lives in #numbersLayer, above every frame and layer, and can be dragged
+    const spot = lockBadgePosition(poly);
+    if (floating) {
+      // A floating frame covers everything under it: its own shadow, its picture and its own border.
+      const fs = floatStyle(p, pn),
+        body = document.createElement("div");
+      body.className = "float-body";
+      if (fs.shadow > 0) body.style.filter = floatShadowCss(fs.shadow, unit);
+      if (frameOpacity(pn) < 100) body.style.opacity = frameOpacity(pn) / 100;
+      body.append(frame);
+      if (fs.border > 0) {
+        const svg = svgEl("svg", { class: "float-outline", viewBox: `0 0 ${box.w} ${box.h}`, width: box.w, height: box.h, "aria-hidden": "true" });
+        svg.append(svgEl("polygon", { points: poly.map(v => `${v[0] * box.w},${v[1] * box.h}`).join(" "), fill: "none", stroke: fs.color, "stroke-width": fs.border * unit, "stroke-linejoin": "miter", "stroke-miterlimit": 6 }));
+        body.append(svg);
+      }
+      shell.append(body);
+    } else shell.append(frame);
     if (pn.locked) {
       const lock = document.createElement("span");
       lock.className = "panel-lock";
@@ -406,12 +454,14 @@ function renderPage() {
       renderAll();
     });
     attachPinch(shell);
-    els.framesLayer.append(shell);
+    if (floating) floatShells.set(pn.id, shell);
+    else els.framesLayer.append(shell);
   });
   for (const id of frameImages.keys()) if (!liveImages.has(id)) frameImages.delete(id);
-  if (focused) $(`.frame-shell[data-panel-id="${focused}"]`)?.focus({ preventScroll: true });
   renderGutters();
   renderDiagnostics();
+  renderLayers(size);
+  if (focused) $(`.frame-shell[data-panel-id="${focused}"]`)?.focus({ preventScroll: true });
   renderOverlay(size);
   renderStageInfo();
 }
@@ -447,7 +497,7 @@ function renderOverlay(size) {
     defs.append(marker);
     svg.prepend(defs);
   }
-  if (pn && state.editorTab === "layout") {
+  if (pn && (state.editorTab === "layout" || (state.editorTab === "layers" && !state.selectedLayerId))) {
     const poly = globalPolygon(pn).map(px),
       box = { w: (pn.w / 100) * W, h: (pn.h / 100) * H },
       grab = el => {
@@ -476,8 +526,11 @@ function renderOverlay(size) {
       });
     }
   }
-  if (pn && !state.drag && !state.orderMode && (state.editorTab === "layout" || state.editorTab === "image")) nodes.push(frameToolbar(p, pn, W, H));
+  if (pn && !state.drag && !state.orderMode && (state.editorTab === "layout" || state.editorTab === "image" || (state.editorTab === "layers" && !state.selectedLayerId))) nodes.push(frameToolbar(p, pn, W, H));
+  if (state.multi.length > 1 && state.editorTab === "layout") nodes.push(multiToolbar(p, W, H));
+  layerOverlay(size, nodes, svg);
   layer.replaceChildren(...nodes);
+  keepToolbarsInView(layer);
 }
 // Small floating toolbar beside the selected frame, placed outside the frame when there is room.
 function frameToolbar(p, pn, W, H) {
@@ -490,7 +543,17 @@ function frameToolbar(p, pn, W, H) {
     n = fa(panelNumber(pn.id, p)),
     wide = W >= 330,
     items =
-      state.editorTab === "image"
+      state.editorTab === "layers"
+        ? [
+            ["image", "تصویر این قاب", () => setEditorTab("image")],
+            ["up", isFloat(pn) ? "یک لایه بالاتر" : "شناور کن و ببر روی بقیه", () => frameStackStep(1)],
+            isFloat(pn) && ["down", "یک لایه پایین‌تر", () => frameStackStep(-1)],
+            ["float", isFloat(pn) ? "چسباندن به چیدمان" : "شناور کن", () => setFloat(!isFloat(pn)), isFloat(pn) ? "on" : ""],
+            [pn.locked ? "lock" : "unlock", pn.locked ? "بازکردن قفل" : "قفل", () => togglePanelLock(), pn.locked ? "on" : ""],
+            ["copy", "تکثیر", () => duplicatePanel()],
+            ["trash", "حذف قاب", () => deletePanel(), "danger"]
+          ]
+        : state.editorTab === "image"
         ? [
             ["image", pn.image ? "جایگزینی تصویر" : "افزودن تصویر", () => els.selectedImageInput.click()],
             pn.image && ["trash", "حذف تصویر", () => removeImage(), "danger"]
@@ -498,10 +561,15 @@ function frameToolbar(p, pn, W, H) {
         : [
             ["image", "تصویر این قاب", () => setEditorTab("image")],
             [pn.locked ? "lock" : "unlock", pn.locked ? "بازکردن قفل" : "قفل", () => togglePanelLock(), pn.locked ? "on" : ""],
+            ["float", isFloat(pn) ? "چسباندن به صفحه (دیگر شناور نباشد)" : "شناور کن: روی همهٔ قاب‌ها", () => setFloat(!isFloat(pn)), isFloat(pn) ? "on" : ""],
             !pn.locked && ["splitV", "دو نیم ستونی", () => splitPanel("v")],
             !pn.locked && ["splitH", "دو نیم ردیفی", () => splitPanel("h")],
-            wide && !pn.locked && ["merge", "یکی‌کردن با قاب کناری", () => mergeWithNeighbor()],
+            !pn.locked && ["merge", state.mergePick === pn.id ? "روی قاب دوم بزنید…" : "یکی‌کردن با قابی که انتخاب می‌کنید (یا Ctrl+کلیک روی قاب دوم)", () => mergeWithNeighbor(), state.mergePick === pn.id ? "on" : ""],
+            !isFloat(pn) && ["fit", "پرکردن فضای خالی کنار قاب", () => fitPanelToNeighbors(pn.id)],
+            wide && ["front", "آوردن روی قاب‌های دیگر", () => reorderFrame("front")],
+            wide && ["back", "بردن زیر قاب‌های دیگر", () => reorderFrame("back")],
             wide && ["copy", "تکثیر", () => duplicatePanel()],
+            ["note", "یادداشت روی این قاب", () => addNote(clamp(pn.x + pn.w * 0.85, 2, 98), clamp(pn.y + pn.h * 0.15, 2, 98))],
             ["trash", "حذف قاب", () => deletePanel(), "danger"]
           ];
   bar.className = "frame-toolbar";
@@ -511,7 +579,7 @@ function frameToolbar(p, pn, W, H) {
   for (const it of items.filter(Boolean)) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = `icon-btn sm${it[3] ? " " + it[3] : ""}`;
+    btn.className = `icon-btn${it[3] ? " " + it[3] : ""}`;
     btn.dataset.tool = it[0];
     btn.setAttribute("aria-label", `${it[1]} — قاب ${n}`);
     btn.title = it[1];
@@ -521,7 +589,7 @@ function frameToolbar(p, pn, W, H) {
   }
   // Prefer a vertical bar in the empty stage beside the page, so nothing covers the artwork. Only when the
   // stage has no room at the sides does the bar float next to the frame (never in the image step).
-  const size = matchMedia("(pointer: coarse)").matches ? 44 : 36,
+  const size = matchMedia("(pointer: coarse)").matches ? 46 : 40,
     count = bar.children.length,
     thick = size + 8,
     long = count * size + 8,
@@ -563,20 +631,28 @@ function renderStageInfo() {
   if (!el) return;
   const p = page(),
     pr = PAGE_PRESETS[p.preset] || PAGE_PRESETS.vaziri,
-    dpi = p.preset === "webtoon" ? 96 : 300,
+    dpi = isScreenPreset(p.preset) ? 96 : 300,
     pn = panel();
   if (pn) {
     const spec = frameSpecs(pn, p);
-    el.textContent = `قاب ${fa(panelNumber(pn.id, p))} · ${fa(spec.w)}×${fa(spec.h)} پیکسل · ${printSize(spec.w, dpi)}×${printSize(spec.h, dpi)} سانتی‌متر`;
+    el.textContent = `قاب ${fa(panelNumber(pn.id, p))}، ${fa(spec.w)}×${fa(spec.h)} پیکسل، ${printSize(spec.w, dpi)}×${printSize(spec.h, dpi)} سانتی‌متر`;
   } else
     el.textContent =
       dpi === 300
-        ? `${pr.title} · ${printSize(pr.width, dpi)}×${printSize(pr.height, dpi)} سانتی‌متر · ۳۰۰dpi`
-        : `${pr.title} · ${fa(pr.width)}×${fa(pr.height)} پیکسل`;
+        ? `${pr.title}، ${printSize(pr.width, dpi)}×${printSize(pr.height, dpi)} سانتی‌متر، ۳۰۰dpi`
+        : `${pr.title}، ${fa(pr.width)}×${fa(pr.height)} پیکسل`;
 }
+// The strip used to be rebuilt on every edit, decoding every photo of every page again. Cards are now kept per page
+// and rebuilt only when something they show changes (frames, photos, paper, position, being the open page).
+const pageCardCache = new Map();
+const thumbSig = (p, i) =>
+  JSON.stringify([i, p.id === state.activePageId, p.paper, p.preset, p.look, p.panels], (k, v) => (k === "dataUrl" ? (v || "").length + (v || "").slice(-16) : k === "fitBasePoly" ? undefined : v));
 function renderPageList() {
-  els.pageList.replaceChildren();
+  const cards = [];
   state.pages.forEach((p, i) => {
+    const sig = thumbSig(p, i),
+      hit = pageCardCache.get(p.id);
+    if (hit && hit.sig === sig) return cards.push(hit.card);
     const card = document.createElement("button");
     card.className = `page-card${p.id === state.activePageId ? " active" : ""}`;
     const thumb = document.createElement("span");
@@ -593,6 +669,8 @@ function renderPageList() {
       if (pn.image) {
         const im = document.createElement("img"),
           pl = mediaPlacement(pn.image, (pn.w / 100) * tw, (pn.h / 100) * th);
+        im.decoding = "async";
+        im.loading = "lazy";
         im.src = pn.image.dataUrl;
         im.alt = "";
         im.style.cssText = `width:${pl.drawW}px;height:${pl.drawH}px;left:${pl.x}px;top:${pl.y}px;transform:${imageTransform(pn.image, pl)};filter:${lookFilter(effectiveLook(p, pn))}`;
@@ -602,7 +680,7 @@ function renderPageList() {
     });
     const copy = document.createElement("span");
     copy.className = "page-card-copy";
-    copy.innerHTML = `<b>صفحه ${fa(i + 1)}</b><small>${p.panels.length ? `${fa(p.panels.length)} قاب · ${fa(p.panels.filter(x => x.image).length)} تصویر` : "بدون قاب"}</small>`;
+    copy.innerHTML = `<b>صفحه ${fa(i + 1)}</b><small>${p.panels.length ? `${fa(p.panels.length)} قاب، ${fa(p.panels.filter(x => x.image).length)} تصویر` : "بدون قاب"}</small>`;
     card.dataset.pageId = p.id;
     card.append(thumb, copy);
     card.draggable = true;
@@ -630,20 +708,24 @@ function renderPageList() {
       renderAll();
       [...els.pageList.children].find(x => x.dataset.pageId === p.id)?.focus();
     });
-    els.pageList.append(card);
+    pageCardCache.set(p.id, { sig, card });
+    cards.push(card);
   });
+  const now = [...els.pageList.children];
+  if (now.length !== cards.length || cards.some((c, j) => now[j] !== c)) els.pageList.replaceChildren(...cards);
+  if (pageCardCache.size > state.pages.length) for (const id of pageCardCache.keys()) if (!state.pages.some(q => q.id === id)) pageCardCache.delete(id);
 }
 function renderPanelManager() {
   const p = page();
   els.panelManagerSection.hidden = !p.panels.length;
   els.panelManager.replaceChildren();
-  readingOrder(p).forEach(pn => {
+  [...numberedOrder(p), ...readingOrder(p).filter(q => q.unnumbered)].forEach(pn => {
     const card = document.createElement("div"),
       index = panelNumber(pn.id, p),
       active = state.selectedPanelId === pn.id;
     card.className = `frame-row${active ? " active" : ""}${pn.locked ? " locked" : ""}`;
     card.dataset.panelId = pn.id;
-    card.innerHTML = `<button type="button" class="frame-row-main" data-action="select" aria-pressed="${active}"><span class="frame-row-n">${fa(index)}</span><span class="frame-row-text"><b>قاب ${fa(index)}</b><small>${pn.image ? "تصویر دارد" : "بدون تصویر"}${pn.locked ? " · قفل" : ""}</small></span></button><button type="button" class="icon-btn sm" data-action="lock" aria-pressed="${!!pn.locked}" aria-label="${pn.locked ? "بازکردن قفل" : "قفل"} قاب ${fa(index)}" title="${pn.locked ? "بازکردن قفل" : "قفل"}">${pn.locked ? ICONS.lock : ICONS.unlock}</button><button type="button" class="icon-btn sm" data-action="fit" aria-label="فیت لبه‌های قاب ${fa(index)}" title="${pn.locked ? "فیت قاب‌های آزاد کنار این قاب" : "فیت لبه‌های این قاب"}">${ICONS.fit}</button><button type="button" class="icon-btn sm danger" data-action="delete" aria-label="حذف قاب ${fa(index)}" title="حذف">${ICONS.trash}</button>`;
+    card.innerHTML = `<button type="button" class="frame-row-main" data-action="select" aria-pressed="${active}"><span class="frame-row-n">${index ? fa(index) : "•"}</span><span class="frame-row-text"><b>${frameLabel(p, pn)}</b><small>${isFloat(pn) ? "شناور، " : ""}${pn.image ? "تصویر دارد" : "بدون تصویر"}${pn.locked ? "، قفل" : ""}</small></span></button><button type="button" class="icon-btn sm${isFloat(pn) ? " on" : ""}" data-action="float" aria-pressed="${isFloat(pn)}" aria-label="${isFloat(pn) ? "چسباندن به چیدمان" : "شناور کن"}: ${frameLabel(p, pn)}" title="${isFloat(pn) ? "چسباندن به چیدمان" : "شناور کن: آزاد، روی بقیه"}">${ICONS.float}</button><button type="button" class="icon-btn sm" data-action="lock" aria-pressed="${!!pn.locked}" aria-label="${pn.locked ? "بازکردن قفل" : "قفل"} قاب ${fa(index)}" title="${pn.locked ? "بازکردن قفل" : "قفل"}">${pn.locked ? ICONS.lock : ICONS.unlock}</button><button type="button" class="icon-btn sm" data-action="fit" aria-label="فیت لبه‌های قاب ${fa(index)}" title="${pn.locked ? "فیت قاب‌های آزاد کنار این قاب" : "فیت لبه‌های این قاب"}">${ICONS.fit}</button><button type="button" class="icon-btn sm danger" data-action="delete" aria-label="حذف قاب ${fa(index)}" title="حذف">${ICONS.trash}</button>`;
     els.panelManager.append(card);
   });
 }
@@ -668,8 +750,8 @@ function renderImagePicker() {
     b.type = "button";
     b.className = active ? "active" : "";
     b.setAttribute("aria-pressed", String(active));
-    b.setAttribute("aria-label", `قاب ${fa(i + 1)} — ${pn.image?.name || "بدون تصویر"}`);
-    b.title = `قاب ${fa(i + 1)} — ${pn.image?.name || "بدون تصویر"}`;
+    b.setAttribute("aria-label", `${frameLabel(page(), pn)} — ${pn.image?.name || "بدون تصویر"}`);
+    b.title = `${frameLabel(page(), pn)} — ${pn.image?.name || "بدون تصویر"}`;
     const thumb = document.createElement("span");
     if (pn.image) {
       const img = document.createElement("img");
@@ -679,7 +761,7 @@ function renderImagePicker() {
       thumb.append(img);
     } else thumb.innerHTML = svgIcon('<path d="M12 6v12M6 12h12"/>');
     const label = document.createElement("small");
-    label.textContent = fa(i + 1);
+    label.textContent = panelNumber(pn.id) ? fa(panelNumber(pn.id)) : "•";
     b.append(thumb, label);
     b.addEventListener("click", () => {
       state.selectedPanelId = pn.id;
@@ -713,8 +795,11 @@ function renderLookControls() {
     contrast: "lookContrastValue",
     saturation: "lookSaturationValue",
     hue: "lookHueValue",
-    mono: "lookMonoValue"
+    mono: "lookMonoValue",
+    fxAmount: "lookFxAmountValue"
   };
+  $("#lookFx").value = v.fx;
+  $("#lookFxAmount").disabled = v.fx === "none";
   $$("[data-look-field]").forEach(input => {
     const field = input.dataset.lookField;
     input.value = v[field];
@@ -730,8 +815,8 @@ function renderLookControls() {
 // Line thickness on paper: the stage is drawn pageBase units wide, the sheet is pr.width pixels at 300dpi.
 function gapLabel(p, value) {
   const pr = PAGE_PRESETS[p.preset] || PAGE_PRESETS.vaziri;
-  if (p.preset === "webtoon" || !value) return fa(value);
-  return `${fa(value)} · ${fa(Math.round((value / pageBase(pr)) * (pr.width / 300) * 25.4 * 10) / 10)} م‌م`;
+  if (isScreenPreset(p.preset) || !value) return fa(value);
+  return `${fa(value)}، ${fa(Math.round((value / pageBase(pr)) * (pr.width / 300) * 25.4 * 10) / 10)} م‌م`;
 }
 // Controls added in v26: layout style, variety strength, snap, overlap fixer, image swap, reading order, names.
 function renderExtraControls() {
@@ -755,7 +840,7 @@ function renderExtraControls() {
   for (const input of [$("#projectName"), $("#exportName")]) if (document.activeElement !== input) input.value = state.projectName;
   const swap = $("#swapSelect");
   swap.replaceChildren(new Option("انتخاب قاب…", ""));
-  if (pn) readingOrder(p).forEach((q, i) => q !== pn && (pn.image || q.image) && swap.add(new Option(`قاب ${fa(i + 1)}${q.image ? "" : " (خالی)"}`, q.id)));
+  if (pn) readingOrder(p).forEach((q, i) => q !== pn && (pn.image || q.image) && swap.add(new Option(`${frameLabel(p, q)}${q.image ? "" : " (خالی)"}`, q.id)));
   swap.disabled = swap.options.length < 2;
   for (const sel of ["[data-split]", "#mergeFrameBtn", "[data-ratio]"]) $$(sel).forEach(b => (b.disabled = !pn || !!pn.locked));
 }
@@ -797,7 +882,7 @@ function renderControls() {
   els.pagePreset.value = p.preset;
   els.paperColor.value = p.paper;
   const pr = PAGE_PRESETS[p.preset] || PAGE_PRESETS.a4;
-  els.pagePresetInfo.innerHTML = `<b>${pr.title} · ${fa(pr.width)} × ${fa(pr.height)} پیکسل</b>${pr.info}`;
+  els.pagePresetInfo.innerHTML = `<b>${pr.title}، ${fa(pr.width)} × ${fa(pr.height)} پیکسل</b>${pr.info}`;
   els.frameControls.hidden = !pn;
   els.noImageSelection.hidden = !!pn;
   els.imageControls.classList.toggle("disabled", !pn);
@@ -807,7 +892,7 @@ function renderControls() {
   if (pn) {
     const spec = frameSpecs(pn, p);
     $("#frameSpec").innerHTML =
-      `<b>${fa(spec.w)} × ${fa(spec.h)} پیکسل</b><span>نسبت ${fa2(Number(spec.ratio))} به ۱ · نزدیک به ${spec.standard}</span><small>تصویر را دست‌کم ${fa(spec.w)} × ${fa(spec.h)} پیکسل بسازید؛ برای جابه‌جایی راحت، حدود ${fa(Math.ceil(spec.w * 1.25))} × ${fa(Math.ceil(spec.h * 1.25))}.</small>`;
+      `<b>${fa(spec.w)} × ${fa(spec.h)} پیکسل</b><span>نسبت ${fa2(Number(spec.ratio))} به ۱، نزدیک به ${spec.standard}</span><small>تصویر را دست‌کم ${fa(spec.w)} × ${fa(spec.h)} پیکسل بسازید؛ برای جابه‌جایی راحت، حدود ${fa(Math.ceil(spec.w * 1.25))} × ${fa(Math.ceil(spec.h * 1.25))}.</small>`;
     els.selectedFrameNumber.textContent = fa(idx);
     els.imageFrameNumber.textContent = fa(idx);
     els.frameShapeLabel.textContent = pn.customPoly ? "چندضلعی آزاد" : SHAPE_LABELS[pn.shape] || "چندضلعی آزاد";
@@ -816,6 +901,24 @@ function renderControls() {
     els.frameW.value = pn.w.toFixed(2);
     els.frameH.value = pn.h.toFixed(2);
     els.shapeSelect.value = ["rect", "diagonal", "cut"].includes(pn.shape) ? pn.shape : "rect";
+    const fl = isFloat(pn),
+      fs = floatStyle(p, pn);
+    $("#floatToggle").checked = fl;
+    $("#floatStyle").hidden = !fl;
+    $("#floatBorder").value = fs.border;
+    $("#floatBorderValue").textContent = fs.border > 0 ? fa(fs.border) + (Number.isFinite(pn.floatBorder) ? "" : "، مثل مرز صفحه") : "بدون حاشیه";
+    $("#floatBorderColor").value = fs.color;
+    $("#floatBorderColor").disabled = fs.border <= 0;
+    $("#floatBorderReset").disabled = !Number.isFinite(pn.floatBorder) && !pn.floatBorderColor;
+    $("#floatShadow").value = fs.shadow;
+    $("#floatShadowValue").textContent = fs.shadow > 0 ? `${fa(fs.shadow)}٪` : "بدون سایه";
+    $("#frameFill").value = frameFill(pn) || p.paper;
+    $("#frameFillReset").disabled = !frameFill(pn);
+    $("#frameOpacity").value = frameOpacity(pn);
+    $("#frameUnnumbered").checked = !!pn.unnumbered;
+    $("#frameOpacityValue").textContent = `${fa(frameOpacity(pn))}٪`;
+    const preset = fs.border > 0 && fs.shadow > 0 ? "both" : fs.border > 0 ? "border" : fs.shadow > 0 ? "shadow" : "none";
+    $$("[data-float-preset]").forEach(b => b.classList.toggle("active", b.dataset.floatPreset === preset));
     [els.frameX, els.frameY, els.frameW, els.frameH, els.shapeSelect].forEach(
       x => (x.disabled = !!pn.locked)
     );
@@ -862,7 +965,7 @@ function renderControls() {
   $("#batchImageBtn").disabled = !p.panels.length;
   $("#imageTransformSummary").textContent =
     im && (angle || im.flipX || im.flipY)
-      ? `${angle ? `${fa(angle)}°` + " · " : ""}${im.flipX ? "افقی " : ""}${im.flipY ? "عمودی" : ""}`.trim()
+      ? `${angle ? `${fa(angle)}°` + "، " : ""}${im.flipX ? "افقی " : ""}${im.flipY ? "عمودی" : ""}`.trim()
       : "بدون تغییر";
   const withImage = p.panels.filter(x => x.image).length;
   els.stageStatus.textContent = !p.panels.length
@@ -901,17 +1004,37 @@ function renderAll() {
   renderTemplateCategories();
   renderImagePicker();
   renderPreviewBar();
+  renderLayerPanel();
+  renderShell();
+  renderPagesMini();
+  syncRanges();
   scheduleAutosave();
+}
+/* شیار فعال لغزنده‌های متریال: درصد مقدار را در --p می‌گذارد */
+function syncRange(r) {
+  const min = Number(r.min) || 0,
+    max = r.max === "" ? 100 : Number(r.max),
+    v = Number(r.value);
+  r.style.setProperty("--p", max > min ? (((v - min) / (max - min)) * 100).toFixed(2) : 0);
+}
+function syncRanges(root = document) {
+  root.querySelectorAll('input[type="range"]').forEach(syncRange);
 }
 const MODES = {
   page: ["تنظیم صفحه", "قطع، زمینه و مرز"],
   layout: ["ویرایش قاب‌ها", "قاب را بکشید؛ گوشه‌ها شکل می‌دهند"],
-  image: ["جابه‌جایی تصویر", "عکس را داخل قاب بکشید"]
+  image: ["جابه‌جایی تصویر", "عکس را داخل قاب بکشید"],
+  layers: ["لایه، بالن و متن", "لایه را بکشید؛ گوشه‌ها اندازه، دستگیرهٔ بالا چرخش"]
 };
 function setEditorTab(tab) {
   state.editorTab = tab;
+  els.comicPage.dataset.step = tab;
   state.preview = null;
   state.orderMode = null;
+  if (tab === "layers") {
+    state.selectedPanelId = null;
+    state.multi = [];
+  } else state.selectedLayerId = null;
   $$("[data-editor-tab]").forEach(b => {
     const on = b.dataset.editorTab === tab;
     b.classList.toggle("active", on);
@@ -927,4 +1050,27 @@ function setEditorTab(tab) {
   renderPanelManager();
   renderImagePicker();
   renderPreviewBar();
+  renderLayerPanel();
+}
+
+// Floating toolbars are placed against the page; on a narrow screen the page is smaller than the bar,
+// so after layout each bar is shifted (and if needed scrolls sideways) to stay fully inside the visible canvas.
+function keepToolbarsInView(host) {
+  const view = $("#canvasScroller");
+  if (!view) return;
+  // a bar that stuck out in an earlier (zoomed) render can leave the stage scrolled sideways; when the page
+  // itself fits, start from an unscrolled stage so the bar is measured against the real view
+  if (host.querySelector(".frame-toolbar") && $("#pageWrap").offsetWidth + 2 <= view.clientWidth) view.scrollLeft = 0;
+  for (const bar of host.querySelectorAll(".frame-toolbar")) {
+    const vr = view.getBoundingClientRect(),
+      room = vr.width - 16;
+    bar.style.maxWidth = `${Math.max(120, room)}px`;
+    bar.style.flexWrap = "nowrap";
+    if (!bar.classList.contains("vertical")) bar.style.overflowX = "auto";
+    const r = bar.getBoundingClientRect();
+    let dx = 0;
+    if (r.right > vr.right - 8) dx = vr.right - 8 - r.right;
+    if (r.left + dx < vr.left + 8) dx = vr.left + 8 - r.left;
+    if (dx) bar.style.left = `${parseFloat(bar.style.left || "0") + dx}px`;
+  }
 }

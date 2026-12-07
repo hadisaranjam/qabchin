@@ -2,12 +2,13 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
+  <meta name="app-font" content="خامنه‌ای">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f6f7f9">
+  <meta name="theme-color" content="#f3f3fa">
   <script>try{var t=localStorage.getItem("comic-theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script>
   <meta name="description" content="صفحه‌آرایی کمیک فارسی با قاب‌های راست‌به‌چپ؛ کاملاً روی دستگاه خودتان">
   <title>قاب‌چین کمیک</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%232442c2'/%3E%3Cpath d='M21.5 8H32v15H19z' fill='%23fff'/%3E%3Cpath d='M8 8h11.5L17 23H8z' fill='%23fff'/%3E%3Cpath d='M8 26.5h24V32H8z' fill='%23f6c343'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%234355b9'/%3E%3Cpath d='M21.5 8H32v15H19z' fill='%23fff'/%3E%3Cpath d='M8 8h11.5L17 23H8z' fill='%23fff'/%3E%3Cpath d='M8 26.5h24V32H8z' fill='%23f6c343'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./shared-ui.css">
   <link rel="stylesheet" href="./app.css">
 </head>
@@ -15,10 +16,12 @@
   <div class="app-shell">
     <!-- ───── نوار بالا: نام برنامه، وضعیت ذخیره، واگرد، پرونده، راهنما، تیره/روشن، خروجی ───── -->
     <header class="topbar">
-      <div class="brand" title="قاب‌چین کمیک · نسخهٔ ۲۷">
-        <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#2442c2"/><path d="M21.5 8H32v15H19z" fill="#fff"/><path d="M8 8h11.5L17 23H8z" fill="#fff"/><path d="M8 26.5h24V32H8z" fill="#f6c343"/></svg>
-        <div class="brand-text"><strong>قاب‌چین</strong><span>صفحه‌آرایی کمیک</span></div>
+      <div class="brand" title="قاب‌چین کمیک · نسخهٔ ۳۰">
+        <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#4355b9"/><path d="M21.5 8H32v15H19z" fill="#fff"/><path d="M8 8h11.5L17 23H8z" fill="#fff"/><path d="M8 26.5h24V32H8z" fill="#f6c343"/></svg>
+        <div class="brand-text"><strong>قاب‌چین <small class="version-chip" id="versionChip">۳۰</small></strong><span id="brandSub">صفحه‌آرایی کمیک</span></div>
+        <button class="btn btn-soft sm library-btn" id="libraryBtn" type="button" title="کتابخانه: همهٔ کتاب‌ها و حساب‌ها · Ctrl+O"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21a2 2 0 0 1 2-2h13"/></svg><span>کتابخانه</span></button>
         <input class="project-name" id="projectName" type="text" maxlength="60" placeholder="نام کتاب" aria-label="نام کتاب" autocomplete="off">
+        <span class="purpose-chip" id="purposeChip" title="نوع این پروژه"></span>
       </div>
       <div class="top-actions">
         <span class="save-chip" id="saveChip" data-state="idle" role="status" aria-live="polite">ذخیرهٔ خودکار روشن</span>
@@ -28,13 +31,17 @@
         </div>
         <button class="icon-btn more-btn" id="moreBtn" type="button" aria-label="پرونده و تنظیمات" aria-expanded="false" aria-controls="fileActions"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
         <div class="file-actions" id="fileActions">
-          <button class="btn btn-quiet" id="saveProjectBtn" type="button" title="ذخیرهٔ پروژه در یک فایل · Ctrl+S"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span>ذخیره</span></button>
-          <button class="btn btn-quiet" id="loadProjectBtn" type="button" title="بازکردن فایل پروژه"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>بازکردن</span></button>
-          <button class="btn btn-quiet" id="newProjectBtn" type="button" title="شروع کتاب تازه"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 12v6M9 15h6"/></svg><span>کتاب تازه</span></button>
+          <button class="btn btn-quiet" id="saveProjectBtn" type="button" title="یک نسخهٔ کامل از این کتاب در فایل · Ctrl+S"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span>ذخیره در فایل</span></button>
+          <button class="btn btn-quiet" id="loadProjectBtn" type="button" title="فایل پروژه را به‌صورت کتاب تازه به کتابخانه می‌آورد"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>آوردن فایل</span></button>
+          <button class="btn btn-quiet" id="versionsBtn" type="button" title="نسخه‌های ذخیره‌شدهٔ این کتاب و بازگرداندن"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>نسخه‌ها</span></button>
+          <button class="btn btn-quiet" id="textsBtn" type="button" title="جست‌وجو و جایگزینی، یکدست‌سازی و خروجی متن دیالوگ‌ها · Ctrl+F"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m20 20-5-5"/></svg><span>متن‌های کتاب</span></button>
+          <button class="btn btn-quiet" id="newProjectBtn" type="button" title="شروع کتاب تازه در کتابخانه"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 12v6M9 15h6"/></svg><span>کتاب تازه</span></button>
           <span class="divider" aria-hidden="true"></span>
+          <button class="btn btn-quiet" id="tourBtn" type="button" title="آموزش کوتاه یک‌دقیقه‌ای"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v10H8l-4 4z"/></svg><span>آموزش</span></button>
           <button class="btn btn-quiet icon-only" id="guideBtn" type="button" aria-label="راهنما و کلیدهای میان‌بر" title="راهنما · ?"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg><span>راهنما</span></button>
           <button class="btn btn-quiet icon-only" id="themeBtn" type="button" aria-label="تیره یا روشن" title="تیره / روشن"><svg class="i theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg><svg class="i theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>تیره / روشن</span></button>
         </div>
+        <button class="btn btn-soft" id="previewModeBtn" type="button" title="پیش‌نمایش تمام‌صفحه، بدون ابزارها · P"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>پیش‌نمایش</span></button>
         <button class="btn btn-primary" id="exportBtn" type="button" title="دریافت PNG یا PDF"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>خروجی</span></button>
       </div>
     </header>
@@ -47,6 +54,10 @@
         <p class="stage-status" id="stageStatus">اول قاب‌های صفحه را بسازید</p>
         <button type="button" class="diag-chip" id="diagChip" title="شکاف‌ها و هم‌پوشانی‌های این صفحه؛ برای دیدنشان بزنید" hidden></button>
         <span class="info-chip" id="frameInfo" title="اندازهٔ واقعی چاپ"></span>
+        <div class="view-tools" role="group" aria-label="یادداشت‌ها">
+          <button class="icon-btn sm notes-btn" id="notesBtn" type="button" aria-pressed="true" aria-label="نمایش یادداشت‌ها" title="نمایش یا پنهان‌کردن یادداشت‌ها · N"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5"/></svg><b></b></button>
+          <button class="icon-btn sm" id="addNoteBtn" type="button" aria-label="یادداشت تازه" title="یادداشت تازه روی صفحه (چاپ نمی‌شود)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v8M5 4v16h8"/><path d="M17 15v6M14 18h6"/></svg></button>
+        </div>
         <div class="view-tools" role="group" aria-label="نمای بوم">
           <button class="icon-btn sm" id="guidesBtn" type="button" aria-pressed="false" aria-label="خط‌های راهنما" title="خط‌های راهنما · G"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
           <button class="icon-btn sm" id="stageZoomOut" type="button" aria-label="کوچک‌نمایی" title="کوچک‌نمایی · −"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
@@ -61,9 +72,12 @@
         <button type="button" class="btn btn-soft sm" id="previewAgain">یکی دیگر</button>
         <button type="button" class="btn btn-quiet sm" id="previewCancel">انصراف</button>
       </div>
+      <button class="page-nav prev" id="pagePrevBtn" type="button" aria-label="صفحهٔ قبلی" title="صفحهٔ قبلی · →"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      <button class="page-nav next" id="pageNextBtn" type="button" aria-label="صفحهٔ بعدی" title="صفحهٔ بعدی · ←"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
       <div class="canvas-scroller" id="canvasScroller">
         <div class="page-wrap" id="pageWrap">
-          <div class="comic-page" id="comicPage"><div id="framesLayer"></div><svg id="gutterLayer" aria-hidden="true" preserveAspectRatio="none"></svg><svg id="diagLayer" aria-hidden="true" preserveAspectRatio="none"></svg><div class="guides" aria-hidden="true"></div></div>
+          <div class="comic-page" id="comicPage"><div id="bgLayer" aria-hidden="true"></div><div id="layersBelow" class="layer-stack"></div><div id="framesLayer"></div><svg id="gutterLayer" aria-hidden="true" preserveAspectRatio="none"></svg><div id="floatLayer"></div><div id="layersAbove" class="layer-stack"></div><svg id="diagLayer" aria-hidden="true" preserveAspectRatio="none"></svg><div class="safe-guide" id="safeGuide" aria-hidden="true"></div><div class="guides" aria-hidden="true"></div><div class="safe-zone" id="safeZone" aria-hidden="true" hidden></div><div id="numbersLayer"></div></div>
+          <div id="notesLayer"></div>
           <div id="handlesLayer"></div>
         </div>
       </div>
@@ -76,20 +90,23 @@
           <button type="button" data-quick="heroRight" data-quick-count="3"><span class="mini-layout hero"><i></i><i></i><i></i></span><b>قهرمان راست</b></button>
           <button type="button" data-quick="strips" data-quick-count="3"><span class="mini-layout strips"><i></i><i></i><i></i></span><b>روایت نواری</b></button>
         </div>
-        <button class="btn btn-link" type="button" id="emptyMoreBtn">چیدمان‌های بیشتر یا قاب آزاد</button>
+        <button class="btn btn-link" type="button" id="emptyMoreBtn">چیدمان‌های بیشتر یا قاب تکی</button>
       </div>
     </section>
 
     <!-- ───── مراحل کار ───── -->
     <nav class="steps" aria-label="مراحل کار">
-      <button type="button" class="active" data-editor-tab="page" aria-current="step"><span class="step-n">۱</span><span class="step-l">صفحه</span></button>
-      <button type="button" data-editor-tab="layout"><span class="step-n">۲</span><span class="step-l">قاب‌ها</span></button>
-      <button type="button" data-editor-tab="image"><span class="step-n">۳</span><span class="step-l">تصویر</span></button>
-      <button type="button" id="exportStepBtn" class="step-export"><span class="step-n">۴</span><span class="step-l">خروجی</span></button>
+      <button type="button" class="active" data-editor-tab="page" aria-current="step"><span class="step-n"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14 3v5h5"/></svg><b>۱</b></span><span class="step-l">صفحه</span></button>
+      <button type="button" data-editor-tab="layout"><span class="step-n"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M12.5 3.5v9M3.5 12.5h17M8 12.5v8"/></svg><b>۲</b></span><span class="step-l">قاب‌ها</span></button>
+      <button type="button" data-editor-tab="image"><span class="step-n"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="2"/><path d="m21 16-5-5-9 9"/></svg><b>۳</b></span><span class="step-l">تصویر</span></button>
+      <button type="button" data-editor-tab="layers"><span class="step-n"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9h8M8 12h5"/></svg><b>۴</b></span><span class="step-l">لایه و متن</span></button>
+      <button type="button" id="exportStepBtn" class="step-export"><span class="step-n"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></span><span class="step-l">خروجی</span></button>
     </nav>
 
     <!-- ───── نوار صفحه‌ها ───── -->
     <footer class="pages-rail" aria-label="صفحه‌های کتاب">
+      <button class="icon-btn sm pages-toggle" id="pagesToggle" type="button" aria-expanded="true" aria-controls="pageList" aria-label="جمع‌کردن نوار صفحه‌ها" title="جمع‌کردن نوار صفحه‌ها"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <span class="pages-mini" id="pagesMini"></span>
       <div class="page-list" id="pageList"></div>
       <div class="rail-actions">
         <button class="icon-btn" id="addPageBtn" type="button" aria-label="صفحهٔ تازه" title="صفحهٔ تازه"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -105,6 +122,7 @@
       <div class="inspector-head">
         <h1 id="activePageTitle">صفحه ۱</h1>
         <span class="pill" id="panelCountPill">بدون قاب</span>
+        <button class="icon-btn sm inspector-fold" id="inspectorFold" type="button" aria-label="بستن ستون تنظیمات (جای بیشتر برای صفحه)" title="بستن ستون تنظیمات — با زدن هر مرحله دوباره باز می‌شود"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
       </div>
 
       <!-- ۱ — صفحه -->
@@ -116,8 +134,8 @@
             <optgroup label="قطع‌های رایج ایران">
               <option value="roghi">رقعی — ۱۴٫۱ × ۲۱٫۲ سانتی‌متر</option><option value="vaziri">وزیری — ۱۶٫۵ × ۲۳٫۵ سانتی‌متر</option><option value="rahli">رحلی — ۲۰٫۵ × ۲۹٫۳ سانتی‌متر</option><option value="kheshti">خشتی بزرگ — ۲۲ × ۲۲ سانتی‌متر</option><option value="kheshtiKids">خشتی کودک — ۲۰ × ۲۰ سانتی‌متر</option><option value="paltoei">پالتویی — ۱۱٫۵ × ۲۱ سانتی‌متر</option><option value="jibi">جیبی — ۱۱ × ۱۶٫۵ سانتی‌متر</option><option value="bayazi">بیاضی — ۲۹٫۷ × ۲۱ سانتی‌متر</option>
             </optgroup>
-            <optgroup label="بین‌المللی و دیجیتال">
-              <option value="a4">A4 عمودی — ۲۱ × ۲۹٫۷ سانتی‌متر</option><option value="a4landscape">A4 افقی — ۲۹٫۷ × ۲۱ سانتی‌متر</option><option value="comic">کمیک استاندارد — ۱۶٫۸ × ۲۶ سانتی‌متر</option><option value="manga">مانگا B5 — ۱۸٫۲ × ۲۵٫۷ سانتی‌متر</option><option value="album">آلبوم اروپایی — ۲۵ × ۳۰ سانتی‌متر</option><option value="square">مربع — ۲۰٫۳ × ۲۰٫۳ سانتی‌متر</option><option value="webtoon">دیجیتال عمودی — ۱۰۸۰ × ۱۹۲۰ پیکسل</option>
+            <optgroup label="بین‌المللی">
+              <option value="a4">A4 عمودی — ۲۱ × ۲۹٫۷ سانتی‌متر</option><option value="a4landscape">A4 افقی — ۲۹٫۷ × ۲۱ سانتی‌متر</option><option value="comic">کمیک استاندارد — ۱۶٫۸ × ۲۶ سانتی‌متر</option><option value="manga">مانگا B5 — ۱۸٫۲ × ۲۵٫۷ سانتی‌متر</option><option value="album">آلبوم اروپایی — ۲۵ × ۳۰ سانتی‌متر</option><option value="square">مربع — ۲۰٫۳ × ۲۰٫۳ سانتی‌متر</option></optgroup><optgroup label="شبکهٔ اجتماعی و نمایشگر"><option value="webtoon">استوری و ریلز ۹:۱۶ — ۱۰۸۰ × ۱۹۲۰</option><option value="post45">پست عمودی ۴:۵ — ۱۰۸۰ × ۱۳۵۰</option><option value="post11">پست مربع ۱:۱ — ۱۰۸۰ × ۱۰۸۰</option><option value="wide169">افقی ۱۶:۹ — ۱۹۲۰ × ۱۰۸۰</option>
             </optgroup>
           </select>
           <div class="note-card" id="pagePresetInfo"></div>
@@ -138,6 +156,7 @@
           <div class="range-row"><label for="gapRange">ضخامت <output id="gapValue">۳</output></label><input id="gapRange" type="range" min="0" max="24" value="3"></div>
           <div class="range-row"><label for="pageBorderRange">حاشیهٔ دور صفحه <output id="pageBorderValue">۰</output></label><input id="pageBorderRange" type="range" min="0" max="24" value="0"></div>
           <div class="border-preview" id="gutterPreview" aria-hidden="true"><i></i></div>
+          <button type="button" class="btn btn-soft full" id="pageLookAllBtn" title="رنگ زمینه، نوع و ضخامت مرز، رنگ‌های مرز و حاشیهٔ دور صفحه">همین زمینه و مرز برای همهٔ صفحه‌ها</button>
           <details class="fold">
             <summary>رنگ و جزئیات مرز</summary>
             <div class="fold-body">
@@ -157,8 +176,9 @@
           <div class="field">
             <span class="field-label" id="countLabel">تعداد قاب</span>
             <div class="segmented count-picker" id="countPicker" role="group" aria-labelledby="countLabel">
-              <button type="button" data-count="1">۱</button><button type="button" data-count="2">۲</button><button type="button" data-count="3">۳</button><button type="button" data-count="4">۴</button><button type="button" data-count="5">۵</button><button type="button" data-count="6">۶</button>
+              <button type="button" data-count="1">۱</button><button type="button" data-count="2">۲</button><button type="button" data-count="3">۳</button><button type="button" data-count="4">۴</button><button type="button" data-count="5">۵</button><button type="button" data-count="6">۶</button><button type="button" data-count="8">۸</button><button type="button" data-count="9">۹</button>
             </div>
+            <div class="count-more"><label for="countCustom">تعداد دلخواه</label><input id="countCustom" type="number" min="1" max="60" value="12" inputmode="numeric"><button type="button" class="btn btn-soft sm" id="countCustomBtn">بساز</button></div>
           </div>
           <div class="field">
             <span class="field-label" id="styleLabel">شکل خط‌ها</span>
@@ -199,6 +219,18 @@
             <button class="toggle-btn" id="toggleLockBtn" type="button" aria-pressed="false"><span aria-hidden="true"></span><b>قفل</b></button>
           </div>
           <div class="note-card spec" id="frameSpec" aria-live="polite"></div>
+          <div id="floatBoxHome"><div class="float-box" id="floatBox">
+            <label class="switch"><input type="checkbox" id="floatToggle"><span class="switch-track" aria-hidden="true"></span><span class="switch-text"><b>شناور</b><small>از چیدمان جدا می‌شود: هر جا می‌رود، روی یا زیر قاب‌ها و بالن‌ها، با حاشیه، سایه و پیدایی خودش. جایش در فهرست «لایه و متن» است.</small></span></label>
+            <div class="float-style" id="floatStyle" hidden>
+              <div class="chips" role="group" aria-label="سبک آمادهٔ قاب شناور"><button type="button" data-float-preset="border">فقط حاشیه</button><button type="button" data-float-preset="shadow">فقط سایهٔ ریز</button><button type="button" data-float-preset="both">حاشیه و سایه</button><button type="button" data-float-preset="none">هیچ</button></div>
+              <div class="range-row"><label for="floatBorder">حاشیهٔ دور قاب <output id="floatBorderValue"></output></label><input id="floatBorder" type="range" min="0" max="24" step="0.5" value="3"></div>
+              <div class="color-row"><label for="floatBorderColor">رنگ حاشیه</label><input id="floatBorderColor" type="color" value="#ffffff"><button type="button" class="btn btn-quiet sm" id="floatBorderReset">مثل مرز صفحه</button></div>
+              <div class="range-row"><label for="floatShadow">سایه <output id="floatShadowValue"></output></label><input id="floatShadow" type="range" min="0" max="100" value="30"></div>
+              <div class="range-row"><label for="frameOpacity">پیدایی <output id="frameOpacityValue"></output></label><input id="frameOpacity" type="range" min="5" max="100" value="100"></div>
+              <label class="switch"><input type="checkbox" id="frameUnnumbered"><span class="switch-track" aria-hidden="true"></span><span class="switch-text"><b>بدون شمارهٔ قاب</b><small>برای بالن آماده، لوگو یا تصویر تزئینی؛ شمارهٔ بقیهٔ قاب‌ها به هم نمی‌خورد.</small></span></label>
+            </div>
+          </div></div>
+          <div class="color-row" id="frameFillRow"><label for="frameFill">رنگ پس‌زمینهٔ قاب <small class="hint-inline">(قاب خالی و زیر تصویر شفاف)</small></label><input id="frameFill" type="color" value="#ffffff"><button type="button" class="btn btn-quiet sm" id="frameFillReset">بدون رنگ</button></div>
           <div class="field">
             <label for="shapeSelect">شکل پایه</label>
             <select id="shapeSelect" class="select"><option value="rect">مستطیل</option><option value="diagonal">چهارضلعی مورب</option><option value="cut">گوشه‌بریده</option></select>
@@ -249,9 +281,9 @@
 
         <section class="panel">
           <h2 class="panel-title">بستن شکاف‌ها</h2>
-          <button class="action-card" id="tidyFramesBtn" type="button"><b>فیت لبه‌ها</b><small>لبهٔ قاب‌های آزاد تا قاب کناری یا لبهٔ صفحه کشیده می‌شود. شکل قاب‌ها عوض نمی‌شود.</small></button>
+          <button class="action-card" id="tidyFramesBtn" type="button"><b>فیت لبه‌ها</b><small>لبهٔ قاب‌های قفل‌نشده تا قاب کناری یا لبهٔ صفحه کشیده می‌شود. شکل قاب‌ها عوض نمی‌شود.</small></button>
           <button class="action-card" id="smartPuzzleBtn" type="button"><b>جورچین کامل</b><small>هر فضای خالی به قاب کناری‌اش داده می‌شود تا شکافی نماند؛ قفل‌ها ثابت می‌مانند.</small></button>
-          <button class="action-card" id="creativeReflowBtn" type="button"><b>تنوع مرزها</b><small>مرز مشترک قاب‌های آزاد کمی کج می‌شود؛ صفحه بسته می‌ماند.</small></button>
+          <button class="action-card" id="creativeReflowBtn" type="button"><b>تنوع مرزها</b><small>مرز مشترک قاب‌های قفل‌نشده کمی کج می‌شود؛ صفحه بسته می‌ماند.</small></button>
           <div class="field">
             <span class="field-label" id="varietyLabel">شدت تنوع</span>
             <div class="segmented" role="group" aria-labelledby="varietyLabel"><button type="button" data-variety="1">ملایم</button><button type="button" data-variety="2">متوسط</button><button type="button" data-variety="3">جسور</button></div>
@@ -263,7 +295,7 @@
         </section>
 
         <details class="panel fold">
-          <summary>قاب آزاد</summary>
+          <summary>افزودن قاب</summary>
           <div class="fold-body">
             <p class="hint">بزنید یا روی صفحه بکشید.</p>
             <div class="shape-library" id="shapeLibrary">
@@ -275,6 +307,7 @@
               <button type="button" draggable="true" data-add-shape="cut" data-size="square"><span class="shape-preview cut"></span><b>گوشه‌بریده</b></button>
             </div>
             <button class="btn btn-soft full" id="addGapPanelBtn" type="button">افزودن قاب در بزرگ‌ترین فضای خالی</button>
+            <button class="btn btn-soft full" id="addFloatBtn" type="button">قاب شناور تازه — آزاد، روی بقیه</button>
           </div>
         </details>
         <button class="btn btn-danger-text full" id="clearFramesBtn" type="button">پاک‌کردن همهٔ قاب‌ها</button>
@@ -317,7 +350,7 @@
             </div>
           </details>
           <details class="fold look-studio">
-            <summary>رنگ و نور</summary>
+            <summary>رنگ، نور و سبک طراحی</summary>
             <div class="fold-body">
               <div class="field"><label for="lookScope">اعمال روی</label><select class="select" id="lookScope"><option value="page">همهٔ عکس‌های این صفحه</option><option value="panel">فقط همین عکس</option></select></div>
               <div class="field"><label for="lookPreset">حال‌وهوا</label><select class="select" id="lookPreset"><option value="original">اصل تصویر</option><option value="balanced">کمیک متعادل</option><option value="noir">نوآر مرکبی</option><option value="cool">شب سرد</option><option value="warm">غروب گرم</option><option value="matte">مات و ملایم</option><option value="custom">دستی</option></select></div>
@@ -328,6 +361,11 @@
                 <div class="range-row"><label for="lookHue">ته‌رنگ <output id="lookHueValue"></output></label><input id="lookHue" data-look-field="hue" type="range" min="-30" max="30" value="0"></div>
                 <div class="range-row"><label for="lookMono">سیاه‌وسفید <output id="lookMonoValue"></output></label><input id="lookMono" data-look-field="mono" type="range" min="0" max="100" value="0"></div>
               </div>
+              <div class="fx-box">
+                <div class="field"><label for="lookFx">سبک طراحی</label><select class="select" id="lookFx"><option value="none">عکس واقعی — بدون سبک</option><option value="ink">کمیک — رنگ تخت و خط مرکبی</option><option value="halftone">هافتون — نقطه‌های چاپ قدیمی</option><option value="paint">نقاشی — لکه‌های رنگ</option><option value="soft">برعکس — نرم و واقعی‌تر</option></select></div>
+                <div class="range-row"><label for="lookFxAmount">شدت سبک <output id="lookFxAmountValue"></output></label><input id="lookFxAmount" data-look-field="fxAmount" type="range" min="0" max="100" value="0"></div>
+                <p class="hint">پیش‌نمایش روی نسخهٔ کوچک ساخته می‌شود؛ خروجی با همان شدت روی اندازهٔ چاپ ساخته می‌شود.</p>
+              </div>
               <p class="hint" id="lookScopeHint"></p>
               <div class="btn-row"><button type="button" class="btn btn-soft" id="syncPageLookBtn">یکسان در این صفحه</button><button type="button" class="btn btn-soft" id="syncBookLookBtn">یکسان در کل کتاب</button></div>
             </div>
@@ -335,53 +373,298 @@
           <button class="btn btn-danger-soft full" id="removeImageBtn" type="button">حذف تصویر این قاب</button>
         </section>
         <section class="panel empty-selection" id="noImageSelection"><b>یک قاب را انتخاب کنید</b><p>روی قاب بزنید یا از ردیف بالا انتخابش کنید.</p></section>
-        <div class="next-step"><button class="btn btn-primary full" id="exportFromTabBtn" type="button">ادامه: خروجی<svg class="i flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button></div>
+        <div class="next-step"><button class="btn btn-primary full" id="exportFromTabBtn" type="button">ادامه: لایه و متن<svg class="i flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button></div>
+      </div>
+      <!-- ۴ — لایه و متن -->
+      <div class="tab-panel" data-tab-panel="layers">
+        <section class="panel">
+          <h2 class="panel-title">افزودن</h2>
+          <div class="add-grid" role="group" aria-label="افزودن لایه">
+            <button type="button" data-add-balloon="speech"><span class="ab speech"></span>گفت‌وگو</button>
+            <button type="button" data-add-balloon="thought"><span class="ab thought"></span>فکر</button>
+            <button type="button" data-add-balloon="shout"><span class="ab shout"></span>فریاد</button>
+            <button type="button" data-add-balloon="whisper"><span class="ab whisper"></span>نجوا</button>
+            <button type="button" data-add-balloon="caption"><span class="ab caption"></span>کادر روایت</button>
+            <button type="button" id="addTextLayerBtn"><span class="ab text">م</span>متن آزاد</button>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-soft" id="addImageLayerBtn" title="یک قاب شناور بی‌حاشیه به شکل همان تصویر">تصویر شناور</button>
+            <button type="button" class="btn btn-soft" id="addReadyBalloonBtn" title="بالن یا دیالوگ‌باکسی که جدا ساخته‌اید (PNG شفاف، SVG، WebP)">بالن آماده از فایل</button>
+          </div>
+          <input id="layerImageInput" type="file" accept="image/png,image/webp,image/svg+xml,image/jpeg,.png,.webp,.svg,.jpg,.jpeg" multiple hidden>
+          <p class="hint">همه چیز در یک فهرست است: قاب‌های شناور، بالن‌ها و متن‌ها. بالاترین ردیف روی همه است. «تصویر شناور» همان قاب شناورِ بی‌حاشیه است.</p>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2 class="panel-title">فهرست لایه‌ها</h2><span class="pill" id="layerCountPill"></span></div>
+          <ol class="layer-list" id="layerList" aria-label="لایه‌های صفحه، از بالا به پایین"></ol>
+        </section>
+        <section class="panel layer-props" id="layerFrameProps" hidden>
+          <div class="panel-head"><h2 class="panel-title" id="layerFrameName"></h2><span class="file-name" id="layerFrameKind"></span></div>
+          <div class="btn-row"><button type="button" class="btn btn-soft" id="layerFrameUpBtn">یک لایه بالاتر</button><button type="button" class="btn btn-soft" id="layerFrameDownBtn">یک لایه پایین‌تر</button></div>
+          <button type="button" class="btn btn-soft full" id="layerFrameBelowBtn">بردن زیر قاب‌های چیدمان</button>
+          <div id="layerFrameFloatHost"></div>
+          <div class="btn-row"><button type="button" class="btn btn-soft" id="layerFrameImageBtn">تصویر این قاب</button><button type="button" class="btn btn-soft" id="layerFrameEditBtn">شکل و اندازه</button></div>
+        </section>
+        <section class="panel layer-props" id="layerProps" hidden>
+          <div class="panel-head"><h2 class="panel-title">لایهٔ <b id="layerPropsName"></b></h2><span class="file-name" id="layerPropsKind"></span></div>
+          <div class="field" data-for="text"><label for="layerText">متن</label><textarea id="layerText" rows="3" dir="rtl" placeholder="متن بالن…"></textarea></div>
+          <div class="field" data-for="balloon"><label for="layerStyle">نوع بالن</label><select id="layerStyle" class="select"><option value="speech">گفت‌وگو</option><option value="thought">فکر</option><option value="shout">فریاد</option><option value="whisper">نجوا (خط‌چین)</option><option value="caption">کادر روایت</option></select></div>
+          <div class="field" data-for="text"><label for="layerFont">قلم</label><div class="font-row"><select id="layerFont" class="select"></select><button type="button" class="btn btn-soft sm" id="addFontBtn" title="فونت از فایل: TTF، OTF، WOFF یا WOFF2. همراه کتاب ذخیره می‌شود.">افزودن فونت</button></div><input id="fontInput" type="file" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden></div>
+          <div class="field" data-for="text"><label for="layerFontSize">اندازهٔ متن <small id="layerFontUnit">پوینت</small></label><div class="stepper" role="group" aria-label="اندازهٔ متن"><button type="button" class="icon-btn" data-font-step="1" aria-label="بزرگ‌تر" title="بزرگ‌تر · Shift برای گام ۵">+</button><input id="layerFontSize" type="text" inputmode="decimal" autocomplete="off" aria-label="اندازهٔ متن"><button type="button" class="icon-btn" data-font-step="-1" aria-label="کوچک‌تر" title="کوچک‌تر · Shift برای گام ۵">−</button></div><output id="layerFontSizeValue" hidden></output></div>
+          <div class="field" data-for="text"><span class="field-label" id="layerWeightLabel">ضخامت قلم</span><div class="segmented" role="group" aria-labelledby="layerWeightLabel"><button type="button" data-layer-weight="400">معمولی</button><button type="button" data-layer-weight="700">ضخیم</button><button type="button" data-layer-weight="900">سیاه</button></div></div>
+          <div class="color-row" data-for="text"><label>رنگ متن <input type="color" id="layerColor" value="#111111"></label><label data-for="balloon">زمینه <input type="color" id="layerFill" value="#ffffff"></label><label data-for="balloon">خط دور <input type="color" id="layerStroke" value="#111111"></label><label data-for="textonly">دورگیری <input type="color" id="layerOutline" value="#ffffff"></label></div>
+          <div class="range-row" data-for="balloon"><label for="layerStrokeW">ضخامت خط دور <output id="layerStrokeWValue"></output></label><input id="layerStrokeW" type="range" min="0" max="1.2" step="0.02" value="0.32"></div>
+          <div class="range-row" data-for="textonly"><label for="layerOutlineW">ضخامت دورگیری <output id="layerOutlineWValue"></output></label><input id="layerOutlineW" type="range" min="0" max="1.5" step="0.05" value="0"></div>
+          <div class="field" data-for="text"><span class="field-label">تراز سطرها</span><div class="segmented" role="group" aria-label="تراز سطرهای متن"><button type="button" data-text-align="right">راست</button><button type="button" data-text-align="center">وسط</button><button type="button" data-text-align="left">چپ</button></div></div>
+          <div class="range-row" data-for="text"><label for="layerLineH">فاصلهٔ سطرها <output id="layerLineHValue"></output></label><input id="layerLineH" type="range" min="100" max="240" step="5" value="145"></div>
+          <div class="btn-row" data-for="balloon"><button type="button" class="btn btn-soft" id="layerTailBtn">دُم بالن</button><button type="button" class="btn btn-soft" id="fitBalloonBtn" title="بالن به اندازهٔ متنش کوچک یا بزرگ می‌شود؛ وسطش سر جایش می‌ماند">هم‌اندازهٔ متن</button></div>
+          <div class="range-row" data-for="text"><label for="layerOpacity">پیدایی <output id="layerOpacityValue"></output></label><input id="layerOpacity" type="range" min="5" max="100" value="100"></div>
+          <div class="range-row" data-for="text"><label for="layerRot">چرخش <output id="layerRotValue"></output></label><input id="layerRot" type="range" min="-180" max="180" value="0"></div>
+          <div class="btn-row" data-for="text"><button type="button" class="btn btn-soft" id="copyStyleBtn" title="Ctrl+Alt+C">کپی سبک</button><button type="button" class="btn btn-soft" id="pasteStyleBtn" title="Ctrl+Alt+V">چسباندن سبک</button><button type="button" class="btn btn-soft" id="styleAllBtn" title="همین قلم، اندازه، رنگ و تراز برای همهٔ لایه‌های هم‌نوع کتاب">برای همه</button></div>
+          <span class="field-label">جای لایه در صفحه <small class="hint-inline">(تا لبهٔ حاشیهٔ امن)</small></span>
+          <div class="segmented wrap" role="group" aria-label="تراز لایه در صفحه"><button type="button" data-layer-align="right">راست</button><button type="button" data-layer-align="center">وسط</button><button type="button" data-layer-align="left">چپ</button><button type="button" data-layer-align="top">بالا</button><button type="button" data-layer-align="middle">میانه</button><button type="button" data-layer-align="bottom">پایین</button></div>
+          <div class="btn-row"><button type="button" class="btn btn-soft" id="layerBelowBtn">زیر قاب‌ها</button><button type="button" class="btn btn-soft" data-for="image" id="layerFlipBtn">آینه</button><button type="button" class="btn btn-soft" id="layerDupBtn">تکثیر</button></div>
+          <button class="btn btn-danger-soft full" id="layerDeleteBtn" type="button">حذف این لایه</button>
+        </section>
+        <section class="panel">
+          <h2 class="panel-title">پس‌زمینهٔ صفحه</h2>
+          <div class="btn-row"><button type="button" class="btn btn-soft" id="bgPickBtn">انتخاب تصویر پس‌زمینه</button><button type="button" class="btn btn-quiet" id="bgRemoveBtn" hidden>برداشتن</button></div>
+          <input id="bgInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden>
+          <div id="bgControls" hidden>
+            <div class="field"><label for="bgFit">جای‌گیری</label><select id="bgFit" class="select"><option value="cover">پوشش کامل صفحه</option><option value="contain">کل تصویر دیده شود</option></select></div>
+            <div class="range-row"><label for="bgOpacity">پیدایی <output id="bgOpacityValue"></output></label><input id="bgOpacity" type="range" min="5" max="100" value="100"></div>
+          </div>
+          <p class="hint">پس‌زمینه زیر همهٔ قاب‌ها و لایه‌هاست و در فاصلهٔ بین قاب‌ها دیده می‌شود.</p>
+        </section>
+        <div class="next-step"><button class="btn btn-primary full" id="exportFromLayersBtn" type="button">ادامه: خروجی<svg class="i flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button></div>
       </div>
     </aside>
   </div>
+  <!-- ───── پیش‌نمایش تمام‌صفحه ───── -->
+  <div class="preview-mode" id="previewMode" role="dialog" aria-modal="true" aria-label="پیش‌نمایش کتاب" hidden>
+    <div class="pm-bar">
+      <b class="pm-title">پیش‌نمایش</b>
+      <span class="pm-count" id="pmCount" aria-live="polite"></span>
+      <button type="button" class="btn btn-quiet sm" id="pmGrid" aria-pressed="false" title="نمای همهٔ صفحه‌ها کنار هم · G">همهٔ صفحه‌ها</button>
+      <button type="button" class="btn btn-quiet sm" id="pmSpread" aria-pressed="false" title="دو صفحهٔ روبه‌رو، مثل کتاب باز">دو صفحه</button>
+      <button type="button" class="icon-btn" id="pmFull" aria-label="تمام‌صفحه" title="تمام‌صفحه · F"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button type="button" class="icon-btn" id="pmClose" aria-label="بستن پیش‌نمایش" title="بستن · Esc"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="pm-stage" id="pmStage"></div>
+    <button type="button" class="pm-nav prev" id="pmPrev" aria-label="صفحهٔ قبل" title="صفحهٔ قبل · →"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+    <button type="button" class="pm-nav next" id="pmNext" aria-label="صفحهٔ بعد" title="صفحهٔ بعد · ←"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+  </div>
+
+  <!-- ───── کتابخانه ───── -->
+  <dialog id="libraryDialog" class="fullscreen" aria-labelledby="libraryTitle"><div class="library">
+    <header class="library-head">
+      <span class="etud-mark big" aria-hidden="true"></span>
+      <div class="library-title"><h2 id="libraryTitle">کتابخانه</h2><p id="librarySub">همهٔ کتاب‌های این حساب</p></div>
+      <div class="account-box">
+        <button type="button" class="account-chip" id="accountChip" aria-haspopup="true"><span class="avatar" id="accountAvatar"></span><span><b id="accountName"></b><small id="accountKind"></small></span></button>
+        <div class="account-menu" id="accountMenu" hidden></div>
+      </div>
+      <button class="icon-btn dialog-close" type="button" id="libraryClose" aria-label="بستن کتابخانه"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="library-actions">
+      <button type="button" class="btn btn-primary" id="libNewBtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>کتاب تازه</button>
+      <button type="button" class="btn btn-soft" id="libImportBtn">آوردن فایل پروژه</button>
+      <button type="button" class="btn btn-soft" id="libSyncBtn" hidden>همگام‌سازی با دراپ‌باکس</button>
+      <input type="search" class="lib-search" id="libSearch" placeholder="جست‌وجوی نام کتاب" aria-label="جست‌وجوی نام کتاب">
+    </div>
+    <p class="library-status" id="libraryStatus" role="status" aria-live="polite"></p>
+    <div class="book-grid" id="bookGrid"></div>
+    <details class="fold trash-fold" id="trashFold"><summary>سطل بازیافت <span class="summary-meta" id="trashCount"></span></summary><div class="fold-body"><div class="book-grid small" id="trashGrid"></div><p class="hint">کتاب‌های اینجا تا وقتی خودتان «حذف همیشگی» نزنید می‌مانند.</p></div></details>
+    <footer class="library-foot"><span>قاب‌چین کمیک · نسخهٔ ۳۰</span><span class="app-actions"><button type="button" class="btn btn-quiet sm" id="installAppBtn" hidden>نصب برنامه</button><button type="button" class="btn btn-soft sm" id="updateAppBtn" hidden>نسخهٔ تازه آماده است</button></span><span id="storageInfo"></span></footer>
+  </div></dialog>
+
+  <!-- ───── خوشامد و ساخت حساب ───── -->
+  <dialog id="welcomeDialog" aria-labelledby="welcomeTitle"><div class="dialog-card wide welcome">
+    <span class="etud-mark big" aria-hidden="true"></span>
+    <h2 id="welcomeTitle">به قاب‌چین خوش آمدید</h2>
+    <p>هر حساب کتاب‌های خودش را دارد و هیچ‌وقت با حساب دیگر قاطی نمی‌شود. اگر حساب را به دراپ‌باکس<span id="welcomeGitHubNote" hidden> یا مخزن خصوصی GitHub</span> وصل کنید، هر کتاب یک نسخهٔ دوم هم آنجا دارد و از هر رایانه‌ای در دسترس است.</p>
+    <div class="welcome-choices">
+      <button type="button" class="choice-card" id="welcomeDropbox"><b>ورود با دراپ‌باکس</b><small>کتاب‌ها روی این دستگاه و در پوشهٔ برنامه در دراپ‌باکس شما</small></button>
+      <button type="button" class="choice-card" id="welcomeGitHub" hidden><b>همگام با مخزن خصوصی GitHub</b><small>کتاب‌ها روی این دستگاه و در مخزن خصوصی خودتان؛ با کلید محدود</small></button>
+      <div class="choice-card form"><b>حساب روی همین دستگاه</b><small>بدون اینترنت؛ بعداً هم می‌توانید دراپ‌باکس را وصل کنید</small>
+        <div class="inline-form"><input type="text" id="welcomeName" maxlength="40" placeholder="نام شما" aria-label="نام حساب"><button type="button" class="btn btn-primary sm" id="welcomeLocal">ساخت حساب</button></div></div>
+    </div>
+  </div></dialog>
+
+  <!-- ───── کتاب تازه: برای چه می‌خواهید؟ ───── -->
+  <dialog id="newBookDialog" aria-labelledby="newBookTitle"><form method="dialog" class="dialog-card wide">
+    <button class="icon-btn dialog-close" value="cancel" aria-label="بستن"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <h2 id="newBookTitle">برای چه کاری می‌خواهید؟</h2>
+    <div class="purpose-grid" role="radiogroup" aria-label="نوع پروژه">
+      <button type="button" class="purpose" data-purpose="comic" role="radio"><span class="pv comic"><i></i><i></i><i></i><i></i></span><b>کتاب کمیک</b><small>قطع چاپی، قاب‌بندی، بالن، شمارهٔ قاب و خروجی ۳۰۰/۶۰۰dpi</small></button>
+      <button type="button" class="purpose" data-purpose="story" role="radio"><span class="pv story"><i></i><i></i></span><b>استوری و ریلز</b><small>۹:۱۶، محدودهٔ امن متن، خروجی ۱۰۸۰×۱۹۲۰</small></button>
+      <button type="button" class="purpose" data-purpose="carousel" role="radio"><span class="pv carousel"><i></i><i></i><i></i></span><b>پست و کاروسل</b><small>۴:۵ یا مربع؛ هر صفحه یک اسلاید با نام مرتب</small></button>
+      <button type="button" class="purpose" data-purpose="collage" role="radio"><span class="pv collage"><i></i><i></i><i></i></span><b>کلاژ آزاد</b><small>قاب‌های شناور و کج، پس‌زمینه و لایه‌های آزاد</small></button>
+    </div>
+    <div class="field-pair">
+      <div class="field"><label for="newBookName">نام کتاب</label><input id="newBookName" type="text" maxlength="60" placeholder="مثلاً: قصهٔ مهربانی" autocomplete="off"></div>
+      <div class="field"><label for="newBookPreset">قطع</label><select id="newBookPreset" class="select"></select></div>
+    </div>
+    <div class="dialog-actions"><button type="button" class="btn btn-primary" id="newBookCreate">ساخت و شروع</button><button type="button" class="btn btn-soft" value="cancel" id="newBookCancel">انصراف</button></div>
+  </form></dialog>
+
+  <!-- ───── نسخه‌ها ───── -->
+  <dialog id="versionsDialog" aria-labelledby="versionsTitle"><form method="dialog" class="dialog-card wide">
+    <button class="icon-btn dialog-close" value="cancel" aria-label="بستن"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <h2 id="versionsTitle">نسخه‌های این کتاب</h2>
+    <p>هر بار که کتاب باز می‌شود و هر ۱۵ دقیقه کار، یک نسخه خودکار ثبت می‌شود (۴۰ نسخهٔ آخر). بازگرداندن هم اول از وضع فعلی نسخه می‌گیرد، پس چیزی از دست نمی‌رود.</p>
+    <div class="btn-row"><button type="button" class="btn btn-soft" id="versionNowBtn">ثبت نسخه همین حالا</button></div>
+    <ol class="version-list" id="versionList"></ol>
+  </form></dialog>
+
+  <!-- ───── اتصال دراپ‌باکس ───── -->
+  <dialog id="dropboxDialog" aria-labelledby="dropboxTitle"><form method="dialog" class="dialog-card wide">
+    <button class="icon-btn dialog-close" value="cancel" aria-label="بستن"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <h2 id="dropboxTitle">ورود با دراپ‌باکس</h2>
+    <ol class="how-to">
+      <li><span><b>کلید برنامه</b><input id="dbxKey" type="text" dir="ltr" spellcheck="false" autocomplete="off" placeholder="App key" aria-label="کلید برنامهٔ دراپ‌باکس"></span></li>
+      <li><span><b>اجازه</b> <button type="button" class="btn btn-soft sm" id="dbxAuthBtn">اجازه در دراپ‌باکس</button> صفحه‌ای باز می‌شود؛ «Allow» را بزنید و کدی را که نشان می‌دهد کپی کنید.</span></li>
+      <li><span><b>کد</b><input id="dbxCode" type="text" dir="ltr" spellcheck="false" autocomplete="off" placeholder="کد را اینجا بچسبانید" aria-label="کد اجازهٔ دراپ‌باکس"></span></li>
+    </ol>
+    <details class="fold"><summary>کلید برنامه را از کجا بیاورم؟ (یک بار، ۳ دقیقه)</summary><div class="fold-body"><ol class="plain-steps">
+      <li>در dropbox.com/developers/apps بزنید Create app.</li>
+      <li>Scoped access و سپس App folder را انتخاب کنید؛ نامی مثل ghabchin-etud بدهید.</li>
+      <li>در زبانهٔ Permissions این‌ها را تیک بزنید و Submit: files.metadata.read و write، files.content.read و write، account_info.read.</li>
+      <li>در زبانهٔ Settings مطمئن شوید «Allow public clients (PKCE)» روی Allow است، بعد مقدار App key را کپی کنید و بالا بچسبانید. به App secret نیازی نیست و آن را جایی وارد نکنید.</li>
+    </ol></div></details>
+    <p class="export-status" id="dbxStatus" role="status" aria-live="polite" hidden></p>
+    <div class="dialog-actions"><button type="button" class="btn btn-primary" id="dbxConnectBtn">اتصال</button><button type="button" class="btn btn-soft" value="cancel">انصراف</button></div>
+  </form></dialog>
+
+  <dialog id="githubDialog" aria-labelledby="githubTitle"><form method="dialog" class="dialog-card wide" id="githubForm">
+    <button class="icon-btn dialog-close" value="cancel" aria-label="بستن"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <h2 id="githubTitle">همگام‌سازی با GitHub</h2>
+    <p class="hint" id="githubLead">کتاب‌ها و تصویرها در مخزن خصوصی <code dir="ltr" id="githubRepo">hadisaranjam/qabchin-private-data</code> ذخیره می‌شوند. کلید فقط در همین فرم وارد می‌شود و هرگز داخل فایل پروژه یا نشانی صفحه نمی‌رود.</p>
+    <div id="githubNew">
+      <ol class="how-to">
+        <li><span><b>ساخت کلید</b> <a class="btn btn-soft sm" id="githubTokenLink" target="_blank" rel="noopener noreferrer">ساخت کلید محدود در GitHub</a> در آن صفحه «Only select repositories» و فقط <code dir="ltr">qabchin-private-data</code> را انتخاب کنید؛ مجوز <b dir="ltr">Contents: Read and write</b> کافی است.</span></li>
+        <li><span><b>کلید</b><input id="githubToken" type="password" dir="ltr" spellcheck="false" autocomplete="off" placeholder="github_pat_…" aria-label="کلید دسترسی محدود GitHub"></span></li>
+      </ol>
+      <label class="check-line"><input type="checkbox" id="githubRemember"> نگه‌داشتن رمزشدهٔ کلید روی این دستگاه شخصی</label>
+    </div>
+    <label class="field" id="githubPassRow" hidden><span id="githubPassLabel">رمز نگه‌داری کلید (دست‌کم ۸ حرف)</span><input id="githubPass" type="password" autocomplete="current-password" minlength="8" aria-describedby="githubPassHint"><small class="hint-inline" id="githubPassHint">این رمز جایی ذخیره نمی‌شود؛ بدون آن کلید باز نمی‌شود.</small></label>
+    <p class="export-status" id="githubStatus" role="status" aria-live="polite" hidden></p>
+    <div class="dialog-actions"><button type="button" class="btn btn-primary" id="githubConnectBtn">اتصال</button><button type="button" class="btn btn-soft" id="githubForgetBtn" hidden>فراموش‌کردن کلید این دستگاه</button><button type="button" class="btn btn-quiet" value="cancel">انصراف</button></div>
+  </form></dialog>
+
+  <!-- ───── آموزش کوتاه ───── -->
+  <dialog id="tourDialog" aria-labelledby="tourTitle"><div class="dialog-card wide tour">
+    <div class="tour-art" id="tourArt" aria-hidden="true"></div>
+    <h2 id="tourTitle"></h2>
+    <p id="tourText"></p>
+    <div class="tour-dots" id="tourDots" aria-hidden="true"></div>
+    <div class="dialog-actions"><button type="button" class="btn btn-primary" id="tourNext">بعدی</button><button type="button" class="btn btn-soft" id="tourPrev">قبلی</button><button type="button" class="btn btn-quiet" id="tourSkip">بستن</button></div>
+  </div></dialog>
 
   <!-- ───── پنجره‌ها ───── -->
   <dialog id="exportDialog" aria-labelledby="exportTitle"><form method="dialog" class="dialog-card">
     <button class="icon-btn dialog-close" value="cancel" aria-label="بستن"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     <h2 id="exportTitle">خروجی</h2>
     <div class="field"><label for="exportName">نام فایل</label><input id="exportName" class="project-name-input" type="text" maxlength="60" placeholder="نام کتاب (اختیاری)" autocomplete="off"></div>
-    <div class="field"><label for="exportScope">چه صفحه‌هایی؟</label><select id="exportScope" class="select" autofocus><option value="current">فقط صفحهٔ فعلی</option><option value="book">کل کتاب، به ترتیب صفحه‌ها</option></select></div>
+    <div class="field"><label for="exportScope">چه صفحه‌هایی؟</label><select id="exportScope" class="select" autofocus><option value="current">فقط صفحهٔ فعلی</option><option value="book">کل کتاب، به ترتیب صفحه‌ها</option><option value="range">چند صفحهٔ پشت سر هم…</option></select></div>
+    <div class="field-pair" id="exportRangeRow" hidden>
+      <div class="field"><label for="exportFrom">از صفحهٔ</label><input id="exportFrom" class="input" type="text" inputmode="numeric" value="۱" autocomplete="off"></div>
+      <div class="field"><label for="exportTo">تا صفحهٔ</label><input id="exportTo" class="input" type="text" inputmode="numeric" value="۱" autocomplete="off"></div>
+    </div>
     <div class="field-pair">
-      <div class="field"><label for="exportSize">اندازه</label><select id="exportSize" class="select"><option value="print">چاپ — اندازهٔ واقعی</option><option value="web">وب — پهنای ۱۰۸۰ پیکسل</option></select></div>
+      <div class="field"><label for="exportSize">کیفیت</label><select id="exportSize" class="select"><option value="print">چاپ — ۳۰۰dpi (استاندارد چاپخانه)</option><option value="print600">چاپ فوق‌دقیق — ۶۰۰dpi</option><option value="web">وب و شبکهٔ اجتماعی — پهنای ۱۰۸۰</option></select></div>
       <div class="field"><label for="exportEmpty">قاب بدون تصویر</label><select id="exportEmpty" class="select"><option value="paper">رنگ کاغذ</option><option value="dark">تیره</option></select></div>
     </div>
+    <div class="field-pair">
+      <div class="field"><label for="exportNumbers">شمارهٔ قاب‌ها</label><select id="exportNumbers" class="select"><option value="no">چاپ نشود</option><option value="yes">چاپ شود (روی همه‌چیز)</option></select></div>
+      <div class="field"><label for="exportPdfMode">فشرده‌سازی PDF</label><select id="exportPdfMode" class="select"><option value="jpeg">JPEG ۹۵٪ — حجم معقول</option><option value="lossless">بدون افت — حجم زیاد</option></select></div>
+    </div>
+    <div class="field-pair">
+      <div class="field"><label for="exportFolio">شمارهٔ صفحه</label><select id="exportFolio" class="select"><option value="none">چاپ نشود</option><option value="center">پایین، وسط</option><option value="outer">پایین، گوشهٔ بیرونی</option></select></div>
+      <div class="field"><label for="exportFolioStart">شمارهٔ صفحهٔ اول</label><input id="exportFolioStart" class="input" type="text" inputmode="numeric" value="۱" autocomplete="off"></div>
+    </div>
+    <div class="field-pair">
+      <div class="field"><label for="exportBleed">برش اضافه برای چاپخانه</label><select id="exportBleed" class="select"><option value="none">بدون برش اضافه</option><option value="bleed">۳ میلی‌متر برش اضافه</option><option value="marks">۳ میلی‌متر + علامت برش</option></select></div>
+      <div class="field"><label for="exportFormat">قالب تصویر</label><select id="exportFormat" class="select"><option value="png">PNG — بدون افت</option><option value="jpg">JPG — حجم کم</option></select></div>
+    </div>
+    <p class="hint" id="exportQualityHint">۳۰۰dpi استاندارد چاپ است. ۶۰۰dpi خط‌ها، متن بالن‌ها و مرزها را تیزتر می‌کند، اما جزئیات عکس از وضوح خودِ عکس بیشتر نمی‌شود.</p>
     <div class="preflight" id="preflight" hidden></div>
     <div class="export-options">
-      <button type="button" id="downloadPngBtn"><b>تصویر PNG</b><small>اندازهٔ واقعی چاپ با ۳۰۰dpi؛ کل کتاب در یک فایل ZIP</small><span aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg></span></button>
+      <button type="button" id="downloadPngBtn"><b>تصویر PNG</b><small>بدون افت؛ کل کتاب در یک فایل ZIP با شمارهٔ صفحه</small><span aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg></span></button>
       <button type="button" id="printBookBtn"><b>فایل PDF</b><small>یک PDF برای صفحهٔ فعلی یا کل کتاب</small><span aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg></span></button>
     </div>
     <p class="export-status" id="exportStatus" role="status" aria-live="polite" hidden></p>
   </form></dialog>
+  <datalist id="bookColors"></datalist>
+  <dialog id="textsDialog" aria-labelledby="textsTitle"><form method="dialog" class="dialog-card wide">
+    <button class="icon-btn dialog-close" value="cancel" aria-label="بستن"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <h2 id="textsTitle">متن‌های کتاب</h2>
+    <div class="field-pair">
+      <div class="field"><label for="findText">جست‌وجو</label><input id="findText" type="search" dir="rtl" autocomplete="off" placeholder="کلمه یا جمله…"></div>
+      <div class="field"><label for="replaceText">جایگزین با</label><input id="replaceText" type="text" dir="rtl" autocomplete="off" placeholder="(خالی یعنی پاک شود)"></div>
+    </div>
+    <div class="find-bar"><select id="findScope" class="select" aria-label="کجا"><option value="book">کل کتاب</option><option value="page">فقط این صفحه</option></select><span class="hint" id="findCount" role="status" aria-live="polite"></span><button type="button" class="btn btn-tonal" id="replaceAllBtn" disabled>جایگزینی همه</button></div>
+    <div class="find-results" id="findResults"></div>
+    <h3>یکدست‌سازی فارسی</h3>
+    <p class="hint">«ي» و «ك» عربی همیشه فارسی می‌شوند. این دو گزینه اختیاری‌اند:</p>
+    <label class="check"><input type="checkbox" id="normDigits" checked> عددهای لاتین و عربی به فارسی (مثل ۱۲۳)</label>
+    <label class="check"><input type="checkbox" id="normSpaces" checked> فاصله‌های اضافه و فاصلهٔ پیش از ویرگول، علامت سؤال و تعجب</label>
+    <button type="button" class="btn btn-soft" id="normalizeBtn">یکدست‌سازی متن‌ها</button>
+    <h3>متن دیالوگ‌ها</h3>
+    <p class="hint">همهٔ بالن‌ها و متن‌ها به ترتیب صفحه و قاب، در یک فایل متنی؛ برای ویرایش، ترجمه یا ضبط صدا.</p>
+    <button type="button" class="btn btn-soft" id="scriptBtn">دریافت فایل متن (‎.txt)</button>
+  </form></dialog>
   <dialog id="expandPrompt" aria-labelledby="expandTitle"><div class="dialog-card"><h2 id="expandTitle">لبه‌های قاب تازه کشیده شوند؟</h2><p>قاب سر جایش می‌ماند و تا لبهٔ صفحه یا قاب کناری، بدون هم‌پوشانی، بزرگ می‌شود.</p><div class="expand-actions"><button type="button" class="btn btn-soft" data-expand="height">فقط ارتفاع</button><button type="button" class="btn btn-soft" data-expand="width">فقط عرض</button><button type="button" class="btn btn-primary" data-expand="both">هر دو</button><button type="button" class="btn btn-quiet" data-expand="none">همین اندازه بماند</button></div></div></dialog>
   <dialog id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage"><div class="dialog-card"><h2 id="confirmTitle">تأیید کنید</h2><p id="confirmMessage"></p><div class="dialog-actions"><button type="button" class="btn btn-primary" id="confirmOk">تأیید</button><button type="button" class="btn btn-soft" id="confirmCancel">انصراف</button></div></div></dialog>
-  <dialog id="restorePrompt" aria-labelledby="restoreTitle"><div class="dialog-card"><h2 id="restoreTitle">کار قبلی پیدا شد</h2><p>این کار در همین مرورگر ذخیره شده بود.</p><p class="note-card" id="restoreInfo"></p><div class="dialog-actions"><button type="button" class="btn btn-primary" id="restoreYes">بازیابی</button><button type="button" class="btn btn-soft" id="restoreNo">شروع تازه</button></div></div></dialog>
   <dialog id="shortcutsDialog" aria-labelledby="shortcutsTitle"><form method="dialog" class="dialog-card wide">
     <button class="icon-btn dialog-close" value="cancel" aria-label="بستن"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     <h2 id="shortcutsTitle">راهنما</h2>
-    <ol class="how-to"><li><span><b>صفحه</b> قطع چاپ، رنگ زمینه و مرز را انتخاب کنید.</span></li><li><span><b>قاب‌ها</b> تا ۶ قاب بچینید. مرز بین دو قاب را بکشید تا هر دو با هم عوض شوند؛ قاب را دو نیم یا با کناری یکی کنید.</span></li><li><span><b>تصویر</b> عکس‌ها را بیاورید یا روی قاب رها کنید و داخل قاب جابه‌جا کنید.</span></li><li><span><b>خروجی</b> PNG با ۳۰۰dpi یا PDF بگیرید.</span></li></ol>
-    <p class="hint">کار شما خودکار روی همین دستگاه ذخیره می‌شود. در نسخهٔ وب، از «کتابخانه» برای مدیریت کتاب‌ها و اتصال سینک خصوصی استفاده کنید. «ذخیره» هم یک فایل پشتیبان مستقل می‌سازد.</p>
+    <ol class="how-to"><li><span><b>صفحه</b> قطع چاپ، رنگ زمینه و مرز را انتخاب کنید؛ با «همین زمینه و مرز برای همهٔ صفحه‌ها» کتاب یکدست می‌شود.</span></li><li><span><b>قاب‌ها</b> چیدمان آماده بزنید یا قاب بکشید. هر قاب یا در چیدمان است یا «شناور» (آزاد، روی یا زیر بقیه، با حاشیه و سایهٔ خودش). برای یکی‌کردن، Ctrl را نگه دارید و روی دو قاب کنار هم بزنید.</span></li><li><span><b>تصویر</b> عکس‌ها را بیاورید، روی قاب رها کنید یا با Ctrl+V بچسبانید؛ رنگ، نور و سبک کمیک را تنظیم کنید.</span></li><li><span><b>لایه و متن</b> بالن و متن بگذارید؛ برای نوشتن روی خود بالن دوبار بزنید. «متن‌های کتاب» (Ctrl+F) جست‌وجو، جایگزینی، یکدست‌سازی فارسی و فایل متن دیالوگ‌ها را دارد.</span></li><li><span><b>خروجی</b> PNG، JPG یا PDF با ۳۰۰ یا ۶۰۰dpi؛ برای چاپخانه «لبهٔ اضافه» و «علامت برش» و شمارهٔ صفحه را روشن کنید. «بررسی پیش از خروجی» متن ریز، متن بیرون از حاشیهٔ امن و قلم ناموجود را نشان می‌دهد.</span></li></ol>
+    <p class="hint">هر کتاب جدا و خودکار روی همین دستگاه ذخیره می‌شود و نسخه‌های قبلی‌اش قابل بازگرداندن است. با ورود به دراپ‌باکس، نسخهٔ دوم هر کتاب در پوشهٔ برنامه در دراپ‌باکس شما نگه داشته می‌شود.</p>
+    <p class="about-line"><span class="etud-mark" aria-hidden="true"></span><span>قاب‌چین کمیک · نسخهٔ <b id="aboutVersion">۳۰</b> · ساخته‌شده برای گروه فیلمسازی اتود</span></p>
     <h3>کلیدهای میان‌بر</h3>
+    <h4 class="keys-head">همه‌جا</h4>
     <dl class="keys">
+      <div><dt><kbd>۱</kbd> <kbd>۲</kbd> <kbd>۳</kbd> <kbd>۴</kbd></dt><dd>رفتن به مرحله</dd></div>
       <div><dt><kbd>Ctrl</kbd> <kbd>Z</kbd></dt><dd>واگرد</dd></div>
       <div><dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd></dt><dd>ازنو</dd></div>
       <div><dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>ذخیره</dd></div>
-      <div><dt><kbd>۱</kbd> <kbd>۲</kbd> <kbd>۳</kbd></dt><dd>رفتن به مرحله</dd></div>
+      <div><dt><kbd>Ctrl</kbd> <kbd>C</kbd> <kbd>X</kbd> <kbd>V</kbd></dt><dd>کپی، برش و چسباندن قاب، لایه یا عکس</dd></div>
+      <div><dt>کلیک راست</dt><dd>منوی همان قاب، لایه یا جای خالی</dd></div>
+      <div><dt><kbd>Ctrl</kbd> <kbd>F</kbd></dt><dd>جست‌وجو و جایگزینی متن</dd></div>
+      <div><dt><kbd>P</kbd></dt><dd>پیش‌نمایش</dd></div>
+      <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>صفحهٔ بعد / قبل (وقتی چیزی انتخاب نیست)</dd></div>
+      <div><dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>بزرگ‌نمایی، کوچک‌نمایی، کل صفحه</dd></div>
+      <div><dt><kbd>G</kbd></dt><dd>خط‌های راهنما و حاشیهٔ امن</dd></div>
+      <div><dt><kbd>N</kbd></dt><dd>نمایش یا پنهان‌کردن یادداشت‌ها</dd></div>
+      <div><dt><kbd>?</kbd></dt><dd>همین راهنما</dd></div>
+    </dl>
+    <h4 class="keys-head">قاب‌ها</h4>
+    <dl class="keys">
       <div><dt><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>جابه‌جایی قاب (۱٪)</dd></div>
       <div><dt><kbd>Shift</kbd> یا <kbd>Ctrl</kbd> + جهت</dt><dd>گام ریز (۰٫۲٪) یا بزرگ (۵٪)</dd></div>
       <div><dt><kbd>Tab</kbd> و <kbd>Enter</kbd></dt><dd>رفتن بین قاب‌ها و انتخاب</dd></div>
+      <div><dt><kbd>Ctrl</kbd> + کلیک</dt><dd>انتخاب چند قاب؛ دو قابِ کنار هم یکی می‌شوند</dd></div>
       <div><dt><kbd>Ctrl</kbd> <kbd>D</kbd></dt><dd>تکثیر قاب</dd></div>
       <div><dt><kbd>L</kbd></dt><dd>قفل یا بازکردن قاب</dd></div>
       <div><dt><kbd>Delete</kbd></dt><dd>حذف قاب یا تصویر انتخابی</dd></div>
       <div><dt><kbd>Alt</kbd> + کشیدن</dt><dd>بدون چسبیدن؛ فقط همین قاب</dd></div>
-      <div><dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>بزرگ‌نمایی، کوچک‌نمایی، کل صفحه</dd></div>
-      <div><dt><kbd>G</kbd></dt><dd>خط‌های راهنما</dd></div>
-      <div><dt><kbd>Enter</kbd> / <kbd>Esc</kbd></dt><dd>اعمال یا لغو پیش‌نمایش؛ لغو انتخاب</dd></div>
-      <div><dt><kbd>?</kbd></dt><dd>همین راهنما</dd></div>
+      <div><dt><kbd>Enter</kbd> / <kbd>Esc</kbd></dt><dd>اعمال یا لغو پیش‌نمایش چیدمان؛ لغو انتخاب</dd></div>
+    </dl>
+    <h4 class="keys-head">لایه و متن</h4>
+    <dl class="keys">
+      <div><dt>دوبار زدن روی بالن</dt><dd>نوشتن روی خود بالن؛ پایان با Esc</dd></div>
+      <div><dt><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>C</kbd> <kbd>V</kbd></dt><dd>کپی و چسباندن سبک متن</dd></div>
+      <div><dt><kbd>Ctrl</kbd> <kbd>]</kbd> <kbd>[</kbd></dt><dd>یک لایه بالاتر / پایین‌تر</dd></div>
+      <div><dt><kbd>Ctrl</kbd> <kbd>D</kbd></dt><dd>تکثیر لایه</dd></div>
+      <div><dt>کشیدن لایه</dt><dd>به لبه، وسط و لایه‌های دیگر می‌چسبد؛ <kbd>Alt</kbd> برای جای آزاد</dd></div>
+    </dl>
+    <h4 class="keys-head">پیش‌نمایش</h4>
+    <dl class="keys">
+      <div><dt><kbd>←</kbd> <kbd>→</kbd> / فاصله</dt><dd>ورق‌زدن</dd></div>
+      <div><dt><kbd>G</kbd></dt><dd>همهٔ صفحه‌ها کنار هم</dd></div>
+      <div><dt><kbd>F</kbd></dt><dd>تمام‌صفحه</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>بستن</dd></div>
     </dl>
     <p class="hint">در گوشی: لمس اول فقط انتخاب می‌کند؛ با دو انگشت بزرگ‌نمایی کنید.</p>
   </form></dialog>

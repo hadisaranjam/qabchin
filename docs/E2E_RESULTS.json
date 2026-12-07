@@ -1,0 +1,454 @@
+{
+ "when": "2026-12-05T12:37:46.922Z",
+ "url": "http://127.0.0.1:8123/index.html",
+ "passed": 73,
+ "total": 73,
+ "results": [
+  {
+   "name": "welcome: first run asks for a name, makes a local account and a comic book",
+   "ok": true,
+   "d": {
+    "dialogs": [],
+    "ver": "۲۹",
+    "purpose": "کمیک"
+   }
+  },
+  {
+   "name": "boot: no errors, Khamenei.ir 400/700/900 loaded, no restore prompt on empty profile, no network",
+   "ok": true,
+   "d": {
+    "reg": true,
+    "bold": true,
+    "black": true,
+    "fam": "\"Khamenei.ir\"",
+    "dlg": false,
+    "dir": "rtl"
+   }
+  },
+  {
+   "name": "empty state invites action: quick layout builds 4 frames and moves to step 2",
+   "ok": true
+  },
+  {
+   "name": "batch images fill empty frames in reading order",
+   "ok": true
+  },
+  {
+   "name": "undo: slider keyboard edit = ONE undo step; redo restores",
+   "ok": true,
+   "d": {
+    "before": "3",
+    "mid": "0"
+   }
+  },
+  {
+   "name": "undo: colour picker changes are undoable",
+   "ok": true
+  },
+  {
+   "name": "Ctrl+Z inside a number field does NOT undo the whole project",
+   "ok": true
+  },
+  {
+   "name": "magnet: Alt does not allow overlap (drag one frame over another)",
+   "ok": true
+  },
+  {
+   "name": "one frame drag = one undo step",
+   "ok": true
+  },
+  {
+   "name": "rejected or clamped nudge leaves NO empty undo step (bug fixed in v25)",
+   "ok": true,
+   "d": {
+    "wasDisabled": false,
+    "pastLen": 0
+   }
+  },
+  {
+   "name": "magnet: switching on never asks and never changes the layout; overlaps are shown; \"fix overlaps\" separates them after a preview",
+   "ok": true
+  },
+  {
+   "name": "confirm dialog: delete frame — cancel keeps, confirm removes; Escape inside dialog keeps selection",
+   "ok": true
+  },
+  {
+   "name": "Ctrl+Z is ignored while a dialog is open",
+   "ok": true
+  },
+  {
+   "name": "template with more images than frames asks first; cancel keeps images; undo restores",
+   "ok": true
+  },
+  {
+   "name": "vertex: add via button, remove via double-tap on the yellow point; undo",
+   "ok": true,
+   "d": {
+    "n0": 4,
+    "n1": 5
+   }
+  },
+  {
+   "name": "numeric size edit keeps a custom (diagonal) shape",
+   "ok": true,
+   "d": {
+    "before": "polygon(0% 100%, 0% 0%, 100% 50%)",
+    "after": "polygon(0% 100%, 0% 0%, 100% 50%)"
+   }
+  },
+  {
+   "name": "frame info uses Persian digits only (no Latin digits in visible UI text)",
+   "ok": true,
+   "d": "قاب ۲، ۱٬۶۳۵×۸۸۵ پیکسل، ۱۳٫۸×۷٫۵ سانتی‌متر"
+  },
+  {
+   "name": "zoom: fit fills the stage; buttons, keys and ctrl+wheel change size",
+   "ok": true,
+   "d": {
+    "fit": 428,
+    "w3": 439
+   }
+  },
+  {
+   "name": "guides toggle (G) shows editor-only thirds grid and is remembered",
+   "ok": true
+  },
+  {
+   "name": "pages: add, move, duplicate, delete (with confirm)",
+   "ok": true
+  },
+  {
+   "name": "drop an image file onto a frame",
+   "ok": true
+  },
+  {
+   "name": "unsupported file (HEIC) and extra files are reported, not dropped silently (bug fixed in v25)",
+   "ok": true,
+   "d": "۲ تصویر به ترتیب خوانش در قاب‌ها نشست. ۲ تصویر قاب خالی نداشت و اضافه نشد."
+  },
+  {
+   "name": "changing the layout keeps images in Persian reading order (bug fixed in v25)",
+   "ok": true,
+   "d": [
+    "p2.jpg",
+    "p3.jpg",
+    "drop.png",
+    "بدون تصویر"
+   ]
+  },
+  {
+   "name": "Persian file name imports fine",
+   "ok": true
+  },
+  {
+   "name": "large photo (8000×5000) is downscaled to ≤7200 on import (enough for A4 at 600 dpi)",
+   "ok": true,
+   "d": 7200
+  },
+  {
+   "name": "large transparent WebP keeps transparency after downscale (was turned into black JPEG)",
+   "ok": true,
+   "d": {
+    "mime": "image/webp",
+    "cornerAlpha": 0,
+    "max": 7200
+   }
+  },
+  {
+   "name": "transparent PNG: preview and export both show the paper colour under the image",
+   "ok": true,
+   "d": [
+    246,
+    242,
+    232,
+    255
+   ]
+  },
+  {
+   "name": "EXIF-rotated JPEG shows upright and exports the same way",
+   "ok": true,
+   "d": {
+    "w": 600,
+    "h": 1200
+   }
+  },
+  {
+   "name": "Safari fallback: pixel colour-look path matches ctx.filter path",
+   "ok": true,
+   "d": 0.542
+  },
+  {
+   "name": "autosave: chip shows saved; reload reopens the same book exactly, without any question",
+   "ok": true,
+   "d": {
+    "shells": 4,
+    "imgs": 4,
+    "pages": 2
+   }
+  },
+  {
+   "name": "closing the tab right after a change (before autosave) loses nothing — frames and a new picture come back",
+   "ok": true,
+   "d": {
+    "shells": 3,
+    "imgs": 1,
+    "pages": 3
+   }
+  },
+  {
+   "name": "library: a new book is separate; switching back brings the first book back exactly; versions are kept",
+   "ok": true,
+   "d": {
+    "cards": 2,
+    "versions": 1
+   }
+  },
+  {
+   "name": "save project → JSON valid (format 13) with Jalali name; opening it makes a new book in the library",
+   "ok": true,
+   "d": "برای فایل-1405-09-14.json"
+  },
+  {
+   "name": "hostile, broken, foreign and old-format (v3) project files are handled with clear messages",
+   "ok": true
+  },
+  {
+   "name": "export PNG: real size, 300 dpi metadata",
+   "ok": true,
+   "d": {
+    "w": 1949,
+    "h": 2776
+   }
+  },
+  {
+   "name": "export PDF (current page, via blob) and ZIP (book); status shown in dialog",
+   "ok": true
+  },
+  {
+   "name": "preview vs export: pixel comparison of the page (editor overlays hidden)",
+   "ok": true,
+   "d": {
+    "mean": 2.44,
+    "bigShare": 0.0119
+   }
+  },
+  {
+   "name": "v26 magnet: a frame dragged into its neighbour stops exactly at contact (no jump, no overlap)",
+   "ok": true,
+   "d": {
+    "gapX": 0,
+    "gapY": -154.171875
+   }
+  },
+  {
+   "name": "v26 magnet: arrow keys go up to the neighbour and say which frame is in the way (no refusal)",
+   "ok": true,
+   "d": [
+    "چیدمان ساخته شد.",
+    "قاب ۱ سر راه است؛ این تغییر انجام نشد."
+   ]
+  },
+  {
+   "name": "v26 numeric field: committing the value already shown changes nothing and adds no undo step",
+   "ok": true
+  },
+  {
+   "name": "v26 shared border: dragging the edge between two frames moves both, in both directions, page stays covered; one undo",
+   "ok": true,
+   "d": [
+    2,
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "name": "v26 page-border edge can be pulled inwards; pushing it back snaps to the page edge",
+   "ok": true
+  },
+  {
+   "name": "v26 shared corner: dragging the centre corner of a 2×2 grid reshapes all four frames and keeps the page covered",
+   "ok": true
+  },
+  {
+   "name": "v26 Alt+drag edits only this frame (old behaviour on demand)",
+   "ok": true
+  },
+  {
+   "name": "v26 handles: two quick drags are NOT a double tap; a real double tap adds a point",
+   "ok": true,
+   "d": {
+    "n0": 4
+   }
+  },
+  {
+   "name": "v26 handles sit exactly on the corners, are not clipped at the page edge, and never overlap on a small frame",
+   "ok": true,
+   "d": {
+    "off": 0,
+    "same": 3,
+    "n": 0,
+    "h": 31
+   }
+  },
+  {
+   "name": "v26 invalid drag is explained: red outline while dragging and a message",
+   "ok": true,
+   "d": "ضلع‌های قاب روی هم می‌افتند."
+  },
+  {
+   "name": "v26 \"fit edges\": preview first, Esc cancels, Enter applies; closes the gap without adding points",
+   "ok": true
+  },
+  {
+   "name": "v26 \"full puzzle\": fills a deleted frame's space by growing neighbours, never adds a frame silently",
+   "ok": true
+  },
+  {
+   "name": "v26 \"border variety\": three strengths, \"another\" gives a different proposal, page stays covered",
+   "ok": true
+  },
+  {
+   "name": "v26 add frame: six frames in a row always find room (smaller if needed); a full page offers a split",
+   "ok": true
+  },
+  {
+   "name": "v26 layouts: the current count does nothing; a hand-edited layout is confirmed before it is replaced",
+   "ok": true
+  },
+  {
+   "name": "v26 regular grid is exactly regular; \"hand-made\" is not; \"another version\" changes it",
+   "ok": true
+  },
+  {
+   "name": "v26 split and merge: toolbar splits a frame in two; merge joins it back; both are one undo step each",
+   "ok": true
+  },
+  {
+   "name": "v26 borders: a frame standing alone gets an outline; the page border option draws the outer edge",
+   "ok": true,
+   "d": 2
+  },
+  {
+   "name": "v26 reading order: tap frames to set it by hand; \"automatic\" restores right-to-left",
+   "ok": true
+  },
+  {
+   "name": "v26 images: swap between frames; zoom slider has no dead zone; same picture is stored once",
+   "ok": true
+  },
+  {
+   "name": "v26 export: preflight lists empty frames, click jumps to the frame; file is named after the book; web size is 1080px wide",
+   "ok": true
+  },
+  {
+   "name": "v26 low-resolution picture is flagged on the frame and in preflight",
+   "ok": true
+  },
+  {
+   "name": "v26 keyboard: frames are reachable with Tab, Enter selects, Shift+arrow is a fine step, Ctrl+D duplicates, L locks",
+   "ok": true
+  },
+  {
+   "name": "v26 my layouts: save the page layout, it appears under \"my layouts\", apply it on a new page",
+   "ok": true
+  },
+  {
+   "name": "floating frame: sits on top of the others in preview and export, covers what is under it, can be styled",
+   "ok": true,
+   "d": [
+    [
+     255,
+     0,
+     0,
+     255
+    ],
+    [
+     255,
+     0,
+     0,
+     255
+    ],
+    [
+     255,
+     0,
+     0,
+     255
+    ]
+   ]
+  },
+  {
+   "name": "v29 one frame kind: old picture layers open as floating frames in the stack; frames move in the layers step; font size stepper; preview; fold",
+   "ok": true,
+   "d": {
+    "above": 1,
+    "below": 1,
+    "nums": 0
+   }
+  },
+  {
+   "name": "a11y: every visible button has a name; no text smaller than .72rem; focus ring visible",
+   "ok": true
+  },
+  {
+   "name": "shortcuts dialog opens with ? and closes with Escape",
+   "ok": true
+  },
+  {
+   "name": "theme toggle persists across reload",
+   "ok": true
+  },
+  {
+   "name": "mobile 390×844: canvas on top, steps below, no horizontal scroll, touch targets ≥44px",
+   "ok": true,
+   "d": {
+    "overflowX": 0,
+    "small": [],
+    "stageTop": 56,
+    "stepsTop": 772,
+    "pageW": 267,
+    "pageH": 380
+   }
+  },
+  {
+   "name": "touch: first tap only selects (no move); second drag moves",
+   "ok": true
+  },
+  {
+   "name": "pinch: two fingers zoom the stage; a running drag is cancelled (no half-move left behind)",
+   "ok": true,
+   "d": {
+    "w0": 267,
+    "w1": 951
+   }
+  },
+  {
+   "name": "very small screen 320×568 and landscape phone 844×390: no horizontal overflow",
+   "ok": true,
+   "d": {
+    "320": {
+     "ox": 0,
+     "page": 208
+    },
+    "844": {
+     "ox": 0,
+     "page": 271
+    }
+   }
+  },
+  {
+   "name": "IndexedDB unavailable (private mode): app works, chip says autosave is off",
+   "ok": true
+  },
+  {
+   "name": "IndexedDB full (QuotaExceededError): user is told to save a file",
+   "ok": true
+  },
+  {
+   "name": "single-file build over file:// — boots offline, fonts embedded, layout + PNG export",
+   "ok": true
+  }
+ ],
+ "errs": []
+}
